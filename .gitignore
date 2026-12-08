@@ -1,0 +1,11 @@
+bin/
+obj/
+__pycache__/
+.validation_output/
+.idea/
+release/
+release-build/
+release-native-staging/
+release-previous/
+release-spec/
+release-staging/

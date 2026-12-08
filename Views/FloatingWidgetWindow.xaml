@@ -1,0 +1,574 @@
+﻿<Window x:Class="DeskTodoWidget.Views.FloatingWidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="待办" AllowDrop="True" PreviewDragOver="DesktopShortcut_DragOver" PreviewDrop="DesktopShortcut_Drop"
+        Width="420"
+        MinWidth="380"
+        MinHeight="240"
+        SizeToContent="Height"
+        MaxHeight="940"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        Loaded="Window_Loaded"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        LocationChanged="Window_LocationChanged"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <Style x:Key="ShortcutTileButton" TargetType="Button">
+            <Setter Property="Background" Value="#252B35" />
+            <Setter Property="Foreground" Value="#F5F7FC" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                <Border x:Name="Tile" Background="{TemplateBinding Background}" BorderBrush="#657185" BorderThickness="1" CornerRadius="7">
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#3E4C61" /></Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="BorderBrush" Value="#8BBEFF" /><Setter TargetName="Tile" Property="BorderThickness" Value="2" /></Trigger>
+                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tile" Property="Background" Value="#172130" /></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <SolidColorBrush x:Key="WidgetPanelBrush" Color="#E01A2733" />
+        <SolidColorBrush x:Key="WidgetPanelSoftBrush" Color="#B817252E" />
+        <SolidColorBrush x:Key="WidgetFieldBrush" Color="#D20A1017" />
+        <SolidColorBrush x:Key="WidgetControlBrush" Color="#96374550" />
+        <SolidColorBrush x:Key="WidgetControlHoverBrush" Color="#B0566572" />
+        <SolidColorBrush x:Key="WidgetPopupBrush" Color="#F31A2733" />
+        <SolidColorBrush x:Key="WidgetTaskBrush" Color="#48FFFFFF" />
+        <SolidColorBrush x:Key="WidgetEditorBrush" Color="#C0122029" />
+        <SolidColorBrush x:Key="WidgetBorderBrush" Color="#8A91B3C1" />
+        <SolidColorBrush x:Key="WidgetHighlightBrush" Color="#5A3C5C68" />
+        <SolidColorBrush x:Key="WidgetDarkTextBrush" Color="#FF071512" />
+
+        <Style x:Key="DockButton" TargetType="Button"><Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusRing}" />
+            <Setter Property="FontStyle" Value="{DynamicResource MenuFontStyle}" />
+            <Setter Property="FontWeight" Value="{DynamicResource MenuFontWeight}" />
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontFamily" Value="Segoe UI Symbol, Microsoft YaHei UI" />
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="#00FFFFFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Shell" Background="{TemplateBinding Background}" CornerRadius="19">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Shell" Property="Background" Value="#2538C7BE" />
+                                <Setter Property="Foreground" Value="#245B68" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Shell" Property="Opacity" Value="0.65" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CloseDockButton" TargetType="Button">
+            <Setter Property="FontStyle" Value="{DynamicResource MenuFontStyle}" />
+            <Setter Property="FontWeight" Value="{DynamicResource MenuFontWeight}" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontFamily" Value="Segoe UI Symbol" />
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="#35FF7A83" />
+            <Setter Property="BorderBrush" Value="#55FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="14">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="Background" Value="#C9F15E69" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Shell" Property="Opacity" Value="0.68" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PanelButton" TargetType="Button"><Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusRing}" />
+            <Setter Property="FontStyle" Value="{DynamicResource MenuFontStyle}" />
+            <Setter Property="FontWeight" Value="{DynamicResource MenuFontWeight}" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="FontFamily" Value="{DynamicResource MenuFontFamily}" />
+            <Setter Property="FontSize" Value="{DynamicResource MenuFontSize}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource WidgetControlBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Shell" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="Background" Value="{DynamicResource WidgetControlHoverBrush}" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Shell" Property="Opacity" Value="0.7" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ColorSwatchButton" TargetType="Button">
+            <Setter Property="FontStyle" Value="{DynamicResource MenuFontStyle}" />
+            <Setter Property="FontWeight" Value="{DynamicResource MenuFontWeight}" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+            <Setter Property="BorderBrush" Value="{DynamicResource WidgetBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="SwatchShell"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="8" />
+                            <Border x:Name="SwatchHighlight"
+                                    Margin="3"
+                                    BorderBrush="#72FFFFFF"
+                                    BorderThickness="1"
+                                    CornerRadius="5"
+                                    Opacity="0.5" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="SwatchShell" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="SwatchShell" Property="BorderThickness" Value="2" />
+                                <Setter TargetName="SwatchHighlight" Property="Opacity" Value="0.9" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="SwatchShell" Property="Opacity" Value="0.72" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GlassTextBox" TargetType="TextBox">
+            <Setter Property="FontStyle" Value="{DynamicResource MenuFontStyle}" />
+            <Setter Property="FontWeight" Value="{DynamicResource MenuFontWeight}" />
+            <Setter Property="FontFamily" Value="{DynamicResource MenuFontFamily}" />
+            <Setter Property="FontSize" Value="{DynamicResource MenuFontSize}" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="CaretBrush" Value="#245B68" />
+            <Setter Property="Background" Value="{DynamicResource WidgetFieldBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource WidgetBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type TextBox}">
+                        <Border x:Name="Shell"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                SnapsToDevicePixels="True">
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                          Margin="{TemplateBinding Padding}"
+                                          Focusable="False"
+                                          VerticalAlignment="Stretch"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
+                                          VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Shell" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                            <Trigger Property="AcceptsReturn" Value="True">
+                                <Setter Property="Padding" Value="10,8" />
+                                <Setter Property="VerticalContentAlignment" Value="Top" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBox">
+            <Setter Property="FontStyle" Value="{DynamicResource MenuFontStyle}" />
+            <Setter Property="FontWeight" Value="{DynamicResource MenuFontWeight}" />
+            <Setter Property="FontFamily" Value="{DynamicResource MenuFontFamily}" />
+            <Setter Property="FontSize" Value="{DynamicResource MenuFontSize}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource WidgetFieldBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource WidgetBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+            <Setter Property="FontStyle" Value="{DynamicResource MenuFontStyle}" />
+            <Setter Property="FontWeight" Value="{DynamicResource MenuFontWeight}" />
+                        <Setter Property="FontFamily" Value="{DynamicResource MenuFontFamily}" />
+                        <Setter Property="FontSize" Value="{DynamicResource MenuFontSize}" />
+                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="Padding" Value="9,6" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="ItemShell" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemShell" Property="Background" Value="{DynamicResource WidgetHighlightBrush}" /></Trigger>
+                                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemShell" Property="Background" Value="{DynamicResource WidgetHighlightBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="DropDownToggle"
+                                          Focusable="False"
+                                          ClickMode="Press"
+                                          Background="{TemplateBinding Background}"
+                                          BorderBrush="{TemplateBinding BorderBrush}"
+                                          BorderThickness="{TemplateBinding BorderThickness}"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
+                                            <Path Data="M 0 0 L 4 4 L 8 0 Z" Fill="#536278" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="Background" Value="{DynamicResource WidgetControlHoverBrush}" /><Setter TargetName="Shell" Property="BorderBrush" Value="{DynamicResource WidgetBorderBrush}" /></Trigger>
+                                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Shell" Property="BorderBrush" Value="#8A69D5CB" /></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter IsHitTestVisible="False"
+                                              Margin="10,0,32,0"
+                                              HorizontalAlignment="Left"
+                                              VerticalAlignment="Center"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
+                            <Popup x:Name="PART_Popup"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   Placement="Bottom"
+                                   PopupAnimation="Fade">
+                                <Border Background="{DynamicResource WidgetPopupBrush}"
+                                        BorderBrush="{DynamicResource WidgetBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Margin="0,4,0,0"
+                                        Padding="4"
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                    <ScrollViewer MaxHeight="220" CanContentScroll="True">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="Slider">
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Foreground" Value="#245B68" />
+            <Setter Property="Background" Value="#34495763" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Background="{TemplateBinding Foreground}" BorderThickness="0">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton"><Border Background="{TemplateBinding Background}" Height="4" CornerRadius="2" VerticalAlignment="Center" /></ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="12" Height="12" Background="#E7F2F3">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border x:Name="ThumbShell" Background="{TemplateBinding Background}" BorderBrush="#9874D9D1" BorderThickness="1" CornerRadius="6" />
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ThumbShell" Property="Background" Value="#FFFFFF" /></Trigger>
+                                                    <Trigger Property="IsDragging" Value="True"><Setter TargetName="ThumbShell" Property="Background" Value="#8AF1E8" /></Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Background="{TemplateBinding Background}" BorderThickness="0">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton"><Border Background="{TemplateBinding Background}" Height="4" CornerRadius="2" VerticalAlignment="Center" /></ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ThinProgress" TargetType="ProgressBar">
+            <Setter Property="Height" Value="5" />
+            <Setter Property="Background" Value="#34495763" />
+            <Setter Property="Foreground" Value="#245B68" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid Height="5">
+                            <Border Background="{TemplateBinding Background}" CornerRadius="2.5" />
+                            <Border x:Name="PART_Track" Background="Transparent" CornerRadius="2.5">
+                                <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" CornerRadius="2.5" />
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="GlassSurface" CornerRadius="24" BorderThickness="1" BorderBrush="#78D9F7FA" Padding="14" MouseLeftButtonDown="Surface_MouseLeftButtonDown">
+        <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid x:Name="ContentLayer">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="SettingsColumn" Width="0" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <StackPanel x:Name="ToolbarHeader" Grid.Row="0" Grid.ColumnSpan="2">
+            <Grid x:Name="ToolbarRow" Height="42" Margin="0,0,32,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="36" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Thumb x:Name="DragGrip" Width="32" Height="32" HorizontalAlignment="Left" Cursor="Hand" Focusable="True" ToolTip="拖动移动窗口；也可用方向键微调" AutomationProperties.Name="拖动窗口抓手" DragDelta="DragGrip_DragDelta" DragCompleted="DragGrip_DragCompleted" KeyDown="DragGrip_KeyDown">
+                    <Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="GripSurface" Background="#F1F5FA" BorderBrush="#667A94" BorderThickness="1" CornerRadius="7"><Grid><TextBlock x:Name="LockGlyph" Text="🔒" FontFamily="Segoe UI Emoji" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" /><Canvas x:Name="GripDots" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"><Ellipse Canvas.Left="0" Canvas.Top="0" Width="4" Height="4" Fill="#354B68" /><Ellipse Canvas.Left="7" Canvas.Top="0" Width="4" Height="4" Fill="#354B68" /><Ellipse Canvas.Left="14" Canvas.Top="0" Width="4" Height="4" Fill="#354B68" /><Ellipse Canvas.Left="0" Canvas.Top="7" Width="4" Height="4" Fill="#354B68" /><Ellipse Canvas.Left="7" Canvas.Top="7" Width="4" Height="4" Fill="#354B68" /><Ellipse Canvas.Left="14" Canvas.Top="7" Width="4" Height="4" Fill="#354B68" /><Ellipse Canvas.Left="0" Canvas.Top="14" Width="4" Height="4" Fill="#354B68" /><Ellipse Canvas.Left="7" Canvas.Top="14" Width="4" Height="4" Fill="#354B68" /><Ellipse Canvas.Left="14" Canvas.Top="14" Width="4" Height="4" Fill="#354B68" /></Canvas></Grid></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="GripSurface" Property="Background" Value="#E2ECF7" /><Setter TargetName="GripSurface" Property="BorderBrush" Value="#354B68" /></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="GripSurface" Property="Background" Value="#D3E3F5" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template>
+                </Thumb>
+                <Grid x:Name="ShortcutViewport" Grid.Column="1" SizeChanged="ShortcutViewport_SizeChanged"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Button x:Name="PreviousShortcutButton" Visibility="Collapsed" Width="16" Height="32" Padding="0" Margin="0" Content="‹" Click="PreviousShortcut_Click" ToolTip="上一组快捷项" AutomationProperties.Name="上一组快捷项" Style="{StaticResource PanelButton}"/>
+                    <ScrollViewer x:Name="FavoriteShortcutScroll" Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" ScrollChanged="ShortcutScroll_Changed" PreviewMouseWheel="ShortcutScroll_MouseWheel" PanningMode="HorizontalOnly" ToolTip="常用快捷项；图标较多时可用箭头或滚轮浏览"><StackPanel x:Name="FavoriteShortcutPanel" Orientation="Horizontal" VerticalAlignment="Center" /></ScrollViewer>
+                    <Button x:Name="NextShortcutButton" Visibility="Collapsed" Grid.Column="2" Width="16" Height="32" Padding="0" Margin="0" Content="›" Click="NextShortcut_Click" ToolTip="下一组快捷项" AutomationProperties.Name="下一组快捷项" Style="{StaticResource PanelButton}"/>
+                </Grid>
+                <Border x:Name="ToolbarActions" Grid.Column="2" CornerRadius="9" VerticalAlignment="Center"><StackPanel Orientation="Horizontal">
+                    <Button x:Name="CalendarModeButton" Style="{StaticResource DockButton}" Click="CalendarMode_Click" ToolTip="切换到日历模式" AutomationProperties.Name="切换日历与待办列表"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24"><Path Data="M4,5 L20,5 L20,21 L4,21 Z M4,10 L20,10 M8,2 L8,7 M16,2 L16,7 M8,14 L10,14 M14,14 L16,14 M8,18 L10,18" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" /></Canvas></Viewbox></Button>
+                    <Button x:Name="AddTodoButton" Style="{StaticResource DockButton}" Click="ToggleQuickAdd_Click" ToolTip="新增待办" AutomationProperties.Name="新增待办"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24"><Path Data="M3,5 L13,5 M3,10 L11,10 M3,15 L9,15 M16,10 L16,20 M11,15 L21,15" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Canvas></Viewbox></Button>
+                    <Button x:Name="AddStickyButton" Style="{StaticResource DockButton}" Click="AddNote_Click" ToolTip="新增便签" AutomationProperties.Name="新增便签"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24"><Path Data="M4,3 L20,3 L20,14 L13,21 L4,21 Z M13,21 L13,14 L20,14" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Canvas></Viewbox></Button>
+                    <Button x:Name="AddShortcutButton" Style="{StaticResource DockButton}" Click="ToggleShortcuts_Click" ToolTip="快捷项：查看、添加与管理" AutomationProperties.Name="快捷项"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24"><Path Data="M10,7 L10,4 L21,4 L21,15 L18,15 M21,4 L10,15 M7,8 L3,8 L3,21 L16,21 L16,17" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Canvas></Viewbox></Button>
+                    <Button x:Name="SettingsButton" Style="{StaticResource DockButton}" Click="ToggleSettings_Click" ToolTip="设置" AutomationProperties.Name="设置"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24"><Path Data="M3,6 L21,6 M3,12 L21,12 M3,18 L21,18 M8,3 L8,9 M16,9 L16,15 M8,15 L8,21" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Canvas></Viewbox></Button>
+                </StackPanel></Border>
+            </Grid>
+
+            <Border x:Name="NoticePanel" Visibility="Collapsed" Background="{DynamicResource WidgetPanelBrush}" CornerRadius="8" Padding="8" Margin="0,4,0,4"><StackPanel><TextBlock x:Name="NoticeText" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" /><WrapPanel Margin="0,5,0,0"><Button x:Name="NoticeUndo" Style="{StaticResource PanelButton}" Click="UndoNotice_Click">撤销完成</Button><Button x:Name="NoticeView" Style="{StaticResource PanelButton}" Click="ViewNotice_Click">查看此项</Button><Button Style="{StaticResource PanelButton}" Click="DismissNotice_Click">收起提示</Button></WrapPanel></StackPanel></Border>
+            <Button x:Name="ResumeDraftButton" Style="{StaticResource PanelButton}" Visibility="Collapsed" Click="ResumeDraft_Click" HorizontalAlignment="Left" Margin="0,3,0,3">继续编辑草稿…</Button><TextBlock x:Name="DraftHint" Visibility="Collapsed" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" FontSize="10" />
+            <Border x:Name="SaveWarningPanel" Visibility="Collapsed" Background="{DynamicResource WidgetPanelBrush}" BorderBrush="#FFCF7180" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,6,0,6">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource PanelButton}" Click="RetrySave_Click" Margin="8,0,0,0" VerticalAlignment="Center">重试保存</Button>
+                    <TextBlock Text="修改尚未保存，请勿强制退出。每 15 秒自动重试。" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" FontSize="11" />
+                </DockPanel>
+            </Border>
+            </StackPanel>
+
+            <Border x:Name="QuickPanel" Grid.Row="1" Grid.Column="0" Visibility="Collapsed" Background="{DynamicResource WidgetPanelBrush}" BorderBrush="{DynamicResource WidgetBorderBrush}" BorderThickness="1" CornerRadius="12" Margin="0,6,0,10" Padding="11">
+                <ScrollViewer x:Name="QuickScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+                    <Grid>
+                        <TextBlock Text="快速记录" FontFamily="{DynamicResource MenuFontFamily}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" FontSize="12" />
+                        <TextBlock Text="Enter 保存" HorizontalAlignment="Right" Foreground="{DynamicResource MutedTextBrush}" FontSize="10" />
+                    </Grid>
+                    <Grid Margin="0,9,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBox x:Name="QuickTitleBox" Style="{StaticResource GlassTextBox}" KeyDown="QuickTitleBox_KeyDown" ToolTip="可写「周五 例会」「下周一 评审」「3月5日 下午3点 发版」" />
+                        <Button Grid.Column="2" Style="{StaticResource PanelButton}" Background="#C33CC5B8" Foreground="{DynamicResource WidgetDarkTextBrush}" FontWeight="SemiBold" Click="SaveQuickTask_Click">保存</Button>
+                    </Grid>
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button x:Name="QuickDueToday" Style="{StaticResource PanelButton}" MinWidth="78" Margin="0,0,6,6" Padding="8,6" Tag="0" Click="QuickDue_Click">今日到期</Button>
+                        <Button x:Name="QuickDueTomorrow" Style="{StaticResource PanelButton}" MinWidth="78" Margin="0,0,6,6" Padding="8,6" Tag="1" Click="QuickDue_Click">明日到期</Button>
+                        <Button x:Name="QuickDueNone" Style="{StaticResource PanelButton}" MinWidth="78" Margin="0,0,6,6" Padding="8,6" Tag="none" Click="QuickDue_Click">无期限</Button>
+                        <Button x:Name="QuickDueCustom" Style="{StaticResource PanelButton}" MinWidth="78" Margin="0,0,0,6" Padding="8,6" Tag="custom" Click="QuickDue_Click">自定义期限</Button>
+                    </WrapPanel>
+                    <TextBlock Text="到期日期" Foreground="{DynamicResource MutedTextBrush}" Margin="0,2,0,5" />
+                    <DatePicker x:Name="QuickDueDatePicker" MinHeight="40" SelectedDateChanged="QuickDueDatePicker_SelectedDateChanged" DateValidationError="QuickDueDatePicker_DateValidationError" ToolTip="选择日期即可设为自定义期限" AutomationProperties.Name="快速记录到期日期" />
+                    <TextBlock x:Name="QuickDateError" Visibility="Collapsed" Text="请选择有效的到期日期。" Foreground="#B13141" TextWrapping="Wrap" Margin="0,5,0,0" />
+                    <TextBlock Text="事项 / 项目（可选）" Foreground="{DynamicResource MutedTextBrush}" Margin="0,9,0,5" />
+                    <TextBox x:Name="QuickProjectBox" Style="{StaticResource GlassTextBox}" ToolTip="事项或项目名称，可留空" AutomationProperties.Name="快速记录事项或项目" />
+                <Button Style="{StaticResource PanelButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Click="DiscardQuickDraft_Click">放弃草稿</Button></StackPanel></ScrollViewer>
+            </Border>
+
+            <Border x:Name="ShortcutsPanel" Grid.Row="2" Grid.Column="0" Visibility="Collapsed" Background="{DynamicResource WidgetPanelSoftBrush}" BorderBrush="{DynamicResource WidgetBorderBrush}" BorderThickness="1" CornerRadius="12" Margin="0,2,0,10" Padding="11">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <TextBlock x:Name="ShortcutCount" Text="快捷项" Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource MenuFontFamily}" FontWeight="SemiBold" />
+                        <Button Style="{StaticResource PanelButton}" HorizontalAlignment="Right" Click="AddShortcut_Click">＋ 添加</Button>
+                    </Grid>
+                    <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><WrapPanel x:Name="BackupShortcutPanel" Margin="0,0,8,0" /></ScrollViewer>
+                    <TextBlock Text="右键可设为常用、编辑或删除" Foreground="{DynamicResource MutedTextBrush}" FontSize="10" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="SettingsPanel" Grid.Row="1" Grid.RowSpan="4" Grid.Column="1" VerticalAlignment="Top" Visibility="Collapsed" Background="{DynamicResource SurfaceStrongBrush}" BorderBrush="{DynamicResource WidgetBorderBrush}" BorderThickness="1" CornerRadius="12" Margin="12,2,0,0" Padding="12">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource PanelButton}" Content="×" Padding="6,2" Margin="0" Click="ToggleSettings_Click" ToolTip="收起设置" AutomationProperties.Name="收起设置" /><TextBlock Text="设置" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /></DockPanel>
+                        <TextBlock Text="修改后立即生效，左侧可预览" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" Margin="0,5,0,0" />
+                    </StackPanel>
+                    <Button DockPanel.Dock="Bottom" Style="{StaticResource PanelButton}" Margin="0,12,0,0" Click="Exit_Click" ToolTip="保存数据并退出；关闭悬浮窗只会隐藏窗口">退出Desk Todo</Button>
+                    <ScrollViewer x:Name="SettingsScroll" MaxHeight="480" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
+                        <StackPanel Margin="0,0,8,0">
+                            <Expander Header="主题与字体" IsExpanded="True" Margin="0,0,0,12" Expanded="Group_Expanded" Collapsed="Group_Expanded" Foreground="{DynamicResource TextBrush}">
+                                <StackPanel Margin="0,10,0,0">
+                                    <TextBlock Text="主题配色" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,5" />
+                                    <ComboBox x:Name="ThemeBox" MinHeight="38" Margin="0,0,0,10" SelectionChanged="SettingSelection_Changed" AutomationProperties.Name="主题配色" />
+                                    <Button Style="{StaticResource PanelButton}" Click="Typography_Click" Margin="0">字体、字号与文字颜色…</Button>
+                                </StackPanel>
+                            </Expander>
+                            <Expander Header="透明度与清晰度" IsExpanded="True" Margin="0,0,0,12" Expanded="Group_Expanded" Collapsed="Group_Expanded" Foreground="{DynamicResource TextBrush}">
+                                <StackPanel Margin="0,10,0,0">
+                                    <TextBlock Text="数值越高越清晰，100% 为不透明" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,12" />
+                                    <StackPanel Margin="0,0,0,14"><DockPanel><TextBlock x:Name="BackgroundOpacityText" DockPanel.Dock="Right" Foreground="{DynamicResource TextBrush}" /><TextBlock Text="窗口背景" Foreground="{DynamicResource MutedTextBrush}" /></DockPanel>
+                                        <Slider x:Name="BackgroundOpacitySlider" Margin="0,6,4,0" Minimum="0" Maximum="100" TickFrequency="5" ValueChanged="OpacitySlider_ValueChanged" PreviewMouseLeftButtonUp="OpacitySlider_MouseLeftButtonUp" PreviewKeyUp="OpacitySlider_KeyUp" AutomationProperties.Name="窗口背景不透明度" /></StackPanel>
+                                    <StackPanel Margin="0,0,0,14"><DockPanel><TextBlock x:Name="ContentOpacityText" DockPanel.Dock="Right" Foreground="{DynamicResource TextBrush}" /><TextBlock Text="事项与控件背景" Foreground="{DynamicResource MutedTextBrush}" /></DockPanel>
+                                        <Slider x:Name="ContentOpacitySlider" Margin="0,6,4,0" Minimum="0" Maximum="100" TickFrequency="5" ValueChanged="OpacitySlider_ValueChanged" PreviewMouseLeftButtonUp="OpacitySlider_MouseLeftButtonUp" PreviewKeyUp="OpacitySlider_KeyUp" AutomationProperties.Name="事项与控件背景不透明度" /></StackPanel>
+                                    <StackPanel Margin="0,0,0,14"><DockPanel><TextBlock x:Name="TextOpacityText" DockPanel.Dock="Right" Foreground="{DynamicResource TextBrush}" /><TextBlock Text="文字清晰度" Foreground="{DynamicResource MutedTextBrush}" /></DockPanel>
+                                        <Slider x:Name="TextOpacitySlider" Margin="0,6,4,0" Minimum="20" Maximum="100" TickFrequency="5" ValueChanged="OpacitySlider_ValueChanged" PreviewMouseLeftButtonUp="OpacitySlider_MouseLeftButtonUp" PreviewKeyUp="OpacitySlider_KeyUp" AutomationProperties.Name="文字不透明度" /></StackPanel>
+                                    <CheckBox x:Name="ToolbarReadable" Content="保持顶部工具栏清晰" Foreground="{DynamicResource TextBrush}" Click="ToolbarReadable_Click" Margin="0,0,0,10" />
+                                    <Button Style="{StaticResource PanelButton}" Click="RestoreAppearance_Click" Margin="0" ToolTip="恢复字体与透明度，不影响事项和草稿">重置字体与透明度</Button>
+                                </StackPanel>
+                            </Expander>
+                            <Expander Header="到期提醒" Margin="0,0,0,12" Expanded="Group_Expanded" Collapsed="Group_Expanded" Foreground="{DynamicResource TextBrush}">
+                                <StackPanel Margin="0,10,0,0"><Button Style="{StaticResource PanelButton}" Click="ReminderSettings_Click" Margin="0,0,0,8">提醒时间、声音与动画…</Button><Button Style="{StaticResource PanelButton}" Click="StopReminder_Click" Margin="0">停止正在播放的提醒</Button></StackPanel>
+                            </Expander>
+                            <Expander Header="事项与数据" Margin="0,0,0,12" Expanded="Group_Expanded" Collapsed="Group_Expanded" Foreground="{DynamicResource TextBrush}">
+                                <StackPanel Margin="0,10,0,0">
+                                    <Button x:Name="SummaryVisibilityButton" Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="ToggleSummaryVisibility_Click" ToolTip="仅影响待办列表顶部的统计概览">显示列表概览</Button>
+                                    <Button Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="OpenManagement_Click">打开事项管理 ↗</Button>
+                                    <Button Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="ExportRange_Click">导出事项表格 / 日历…</Button>
+                                    <Button Style="{StaticResource PanelButton}" Margin="0,0,0,12" Click="ExportJobLedger_Click">导出作业台账 (CSV / MD)…</Button>
+                                    <TextBlock Text="换版本 / 换电脑" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6" />
+                                    <TextBlock Text="旧版导出完整数据，在新版导入即可继续使用。" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,8" />
+                                    <Button Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="ExportWorkspace_Click">导出完整数据…</Button>
+                                    <Button Style="{StaticResource PanelButton}" Margin="0" Click="ImportWorkspace_Click">导入完整数据…</Button>
+                                </StackPanel>
+                            </Expander>
+                            <Expander Header="窗口与启动" Margin="0,0,0,4" Expanded="Group_Expanded" Collapsed="Group_Expanded" Foreground="{DynamicResource TextBrush}">
+                                <StackPanel Margin="0,10,0,0"><Button x:Name="AlwaysOnTopButton" Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="AlwaysOnTop_Click" ToolTip="点击切换是否保持在其他窗口上方">窗口置顶</Button><Button x:Name="LockButton" Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="LockButton_Click" ToolTip="点击切换是否允许拖动窗口">锁定位置</Button><Button x:Name="StartWithWindowsButton" Style="{StaticResource PanelButton}" Margin="0" Click="StartWithWindows_Click" ToolTip="点击切换是否在登录 Windows 后自动启动">开机自动启动</Button></StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <ScrollViewer x:Name="TaskListScroll" Grid.Row="4" Grid.Column="0" VerticalAlignment="Top" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="660">
+                <StackPanel><StackPanel x:Name="CalendarPanel" Visibility="Collapsed" Margin="0,4,0,8" /><Border x:Name="WidgetSearchPanel" Visibility="Collapsed" Background="{DynamicResource WidgetPanelBrush}" BorderBrush="{DynamicResource WidgetBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="6" Margin="0,4,0,6"><DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource PanelButton}" Width="28" Height="28" Padding="0" Margin="6,0,0,0" Content="×" Click="ClearWidgetSearch_Click" ToolTip="关闭搜索" AutomationProperties.Name="关闭搜索" /><TextBox x:Name="WidgetSearchBox" Style="{StaticResource GlassTextBox}" MinHeight="32" TextChanged="WidgetSearchBox_TextChanged" ToolTip="搜索标题、项目、类别和备注 · Ctrl+F" AutomationProperties.Name="搜索待办" /></DockPanel></Border><Expander x:Name="FilterExpander" Header="筛选与排序" Foreground="{DynamicResource TextBrush}"><StackPanel Margin="0,8,12,8"><TextBlock Text="显示范围" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,5" /><ComboBox x:Name="ViewBox" MinHeight="38" Margin="0,0,0,12" SelectionChanged="SettingSelection_Changed" AutomationProperties.Name="显示范围" /><TextBlock Text="项目" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,5" /><ComboBox x:Name="ProjectBox" MinHeight="38" Margin="0,0,0,12" SelectionChanged="SettingSelection_Changed" AutomationProperties.Name="筛选项目" />
+                    <TextBlock Text="排序方式" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,5" /><ComboBox x:Name="SortBox" MinHeight="38" Margin="0,0,0,12" SelectionChanged="SettingSelection_Changed" AutomationProperties.Name="排序方式" />
+                    </StackPanel></Expander>
+                    <Border x:Name="IntakeSlot" Background="{DynamicResource WidgetPanelBrush}" BorderBrush="{DynamicResource WidgetBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,4,0,6">
+                        <StackPanel>
+                            <DockPanel LastChildFill="True">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="PasteJobButton" Style="{StaticResource PanelButton}" Margin="6,0,0,0" Click="PasteJob_Click" ToolTip="粘贴作业条或 TSV/CSV 表格进件" AutomationProperties.Name="粘贴进件">粘贴</Button>
+                                    <Button x:Name="ImportJobButton" Style="{StaticResource PanelButton}" Margin="6,0,0,0" Click="ImportJob_Click" ToolTip="导入作业条、CSV/TSV 或压缩包。文件夹可拖到这一槽。" AutomationProperties.Name="导入作业">导入</Button>
+                                </StackPanel>
+                                <TextBlock Text="进件槽" FontFamily="{DynamicResource MenuFontFamily}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Text="拖入或粘贴作业条、CSV/TSV、压缩包或文件夹。解析成功后待确认（可补全要素）；失败进待识别，不会写成待办。" FontFamily="{DynamicResource MenuFontFamily}" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <StackPanel x:Name="IntakeList" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="ExceptionStrip" Visibility="Collapsed" Background="{DynamicResource WidgetPanelSoftBrush}" BorderBrush="{DynamicResource WidgetBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,0,0,6">
+                        <StackPanel>
+                            <DockPanel LastChildFill="True">
+                                <Button x:Name="ExportJobLedgerButton" DockPanel.Dock="Right" Style="{StaticResource PanelButton}" Padding="8,4" Margin="8,0,0,0" Click="ExportJobLedger_Click" ToolTip="导出作业台账 CSV 或 Markdown 简报" AutomationProperties.Name="导出作业台账">台账…</Button>
+                                <TextBlock x:Name="ExceptionSummary" FontFamily="{DynamicResource MenuFontFamily}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <StackPanel x:Name="ExceptionList" />
+                            <StackPanel x:Name="InWindowJobList" Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+                    <WrapPanel Orientation="Horizontal">
+                        <Button x:Name="InWindowJobsButton" Visibility="Collapsed" Style="{StaticResource PanelButton}" Margin="0,0,6,6" Click="ToggleInWindowJobs_Click" ToolTip="查看或挂接在窗无冲突作业单的交付证据与改期试算" AutomationProperties.Name="在窗正常单" />
+                        <Button x:Name="PersonalSlotButton" Visibility="Collapsed" Style="{StaticResource PanelButton}" Margin="0,0,6,6" Click="TogglePersonalSlot_Click" ToolTip="重复、提醒和便签都在这里，不会写成作业单。" AutomationProperties.Name="个人侧槽" />
+                    </WrapPanel>
+                    <Border x:Name="WidgetSummaryCard" Background="{DynamicResource WidgetPanelSoftBrush}" BorderBrush="{DynamicResource WidgetBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,4,0,6">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="待办" FontFamily="{DynamicResource MenuFontFamily}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock x:Name="WidgetSummaryText" Text="全部 · 暂无待办" FontFamily="{DynamicResource MenuFontFamily}" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <TextBlock x:Name="WidgetDateText" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" FontFamily="{DynamicResource MenuFontFamily}" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" />
+                            <Button Grid.Column="2" Style="{StaticResource PanelButton}" Width="24" Height="24" Padding="0" Margin="6,-3,-3,0" VerticalAlignment="Top" Content="×" Click="HideSummaryCard_Click" ToolTip="隐藏待办标题框；可在显示控制中恢复" AutomationProperties.Name="隐藏待办标题框" />
+                        </Grid>
+                    </Border>
+                    <StackPanel x:Name="TaskPanel" />
+                    <Button x:Name="EmptyState" Visibility="Collapsed" Style="{StaticResource PanelButton}" Background="#00FFFFFF" Foreground="{DynamicResource MutedTextBrush}" Click="ToggleQuickAdd_Click" Margin="0,12,0,8">＋ 暂无事项</Button>
+                    <Button x:Name="MoreTasksButton" Visibility="Collapsed" Style="{StaticResource PanelButton}" HorizontalAlignment="Right" Margin="0,6,0,0" Click="MoreTasks_Click" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+        </ScrollViewer>
+            <Button Style="{StaticResource CloseDockButton}"
+                    Content="×"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Margin="0,7,0,0"
+                    Panel.ZIndex="10"
+                    Click="Hide_Click"
+                    ToolTip="隐藏悬浮窗，程序仍在托盘运行"
+                    AutomationProperties.Name="隐藏悬浮窗" />
+        </Grid>
+    </Border>
+</Window>
+
+

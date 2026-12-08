@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 4,
+  "tasks": [{"title":"检查便签主题与快捷入口","project":"界面更新","progress":35,"status":"InProgress"}],
+  "notes": [{"title":"浅色提醒","content":"便签跟随悬浮窗主题\n直接编辑，自动保存。","color":"#F4A9D0","desktopVisible":true,"pinOnTop":false,"hasSavedPosition":true,"desktopLeft":600,"desktopTop":100,"desktopWidth":280,"desktopHeight":220}],
+  "shortcuts": [
+    {"name":"Deepseek","target":"https://example.com","icon":"DS"},
+    {"name":"浏览器","target":"https://example.com","icon":"🌐"},
+    {"name":"设计资料与长名称测试","target":"https://example.com","icon":"🎨"},
+    {"name":"日历","target":"https://example.com","icon":"📅"},
+    {"name":"笔记","target":"https://example.com","icon":"📝"},
+    {"name":"搜索","target":"https://example.com","icon":"🔍"},
+    {"name":"工作","target":"https://example.com","icon":"💼"},
+    {"name":"音乐","target":"https://example.com","icon":"🎵"}
+  ],
+  "settings":{"widgetTheme":"sakura","widgetTextColor":"ice","widgetAlwaysOnTop":false,"backgroundOpacityPercent":96,"contentOpacityPercent":100,"widgetLeft":80,"widgetTop":100,"reminders":{"enabled":false},"startWithWindows":false}
+}

@@ -1,0 +1,41 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
+    <!-- Keep the documented self-test path bin\Release\net10.0-windows\. -->
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\$(Configuration)\net10.0-windows\</OutputPath>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>DeskTodoWidget</AssemblyName>
+    <RootNamespace>DeskTodoWidget</RootNamespace>
+    <Version>2.23.1</Version>
+    <ApplicationManifest>Properties\app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\hs-icon.ico</ApplicationIcon>
+    <!-- WPF owns the UI; WinForms is used only for tray and file/color helpers. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PortableBuild)' == 'true'"><DefineConstants>$(DefineConstants);PORTABLE</DefineConstants></PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="release-previous\**\*.cs" />
+    <Compile Remove="JobKernel\**" />
+    <Compile Remove="JobKernel.Tests\**" />
+    <Page Remove="release-previous\**\*.xaml" />
+    <Page Remove="JobKernel\**" />
+    <Page Remove="JobKernel.Tests\**" />
+    <None Remove="JobKernel\**" />
+    <None Remove="JobKernel.Tests\**" />
+    <Content Remove="JobKernel\**" />
+    <Content Remove="JobKernel.Tests\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="JobKernel\DeskTodo.JobKernel.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
+    <Resource Include="Assets\hs-icon.ico" />
+  </ItemGroup>
+</Project>
