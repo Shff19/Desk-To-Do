@@ -33,6 +33,8 @@ public partial class FloatingWidgetWindow : Window
     private bool _updatingQuickDue;
     private bool _quickDateInvalid;
     private string _widgetSearch = string.Empty;
+    private int _listVisibleLimit = 12;
+    private string _lastVisualAppearanceKey = string.Empty;
 
     public FloatingWidgetWindow(AppRuntime runtime)
     {
@@ -42,7 +44,7 @@ public partial class FloatingWidgetWindow : Window
         _positionSaveTimer.Tick += (_, _) =>
         {
             _positionSaveTimer.Stop();
-            _runtime.PersistWidgetPosition(Left, Top);
+            _runtime.PersistWidgetPosition(Left, Top, background: true);
         };
 
         InitializeComponent();
@@ -146,14 +148,17 @@ public partial class FloatingWidgetWindow : Window
     private void ApplyVisualSettings()
     {
         var settings = _runtime.State.Settings;
+        var visualKey = $"{settings.WidgetTheme}|{settings.WidgetTextColor}|{settings.WidgetCustomTextColor}|{settings.MenuTextColor}|{settings.MenuFontFamily}|{settings.MenuFontSize}|{settings.MenuBold}|{settings.MenuItalic}|{settings.TaskFontFamily}|{settings.TaskFontSize}|{settings.TaskBold}|{settings.TaskItalic}|{settings.BackgroundOpacityPercent}|{settings.ContentOpacityPercent}|{settings.TextOpacityPercent}";
+        if (string.Equals(_lastVisualAppearanceKey, visualKey, StringComparison.Ordinal))
+        {
+            Topmost = _runtime.ShouldFloatOnTop;
+            return;
+        }
+        _lastVisualAppearanceKey = visualKey;
         var palette = WidgetThemeCatalog.GetTheme(settings.WidgetTheme);
         var textKey = WidgetThemeCatalog.ReadableTextKey(settings.WidgetTheme, settings.WidgetTextColor, settings.WidgetCustomTextColor);
         var textPalette = WidgetThemeCatalog.GetText(textKey, string.Equals(textKey, "custom", StringComparison.OrdinalIgnoreCase) ? settings.WidgetCustomTextColor : null);
-        WidgetThemeCatalog.ApplyApplicationResources(
-            settings.WidgetTheme,
-            textKey,
-            string.Equals(textKey, "custom", StringComparison.OrdinalIgnoreCase) ? settings.WidgetCustomTextColor : null);
-        TypographySettings.Apply(settings);
+        _runtime.ApplyResourcesIfChanged();
         // Editing appearance should never make its own controls unreadable.
         foreach (var key in new[] { "TextBrush", "MutedTextBrush", "AccentBrush" })
             SettingsPanel.Resources[key] = Application.Current.Resources[key];
@@ -222,6 +227,13 @@ public partial class FloatingWidgetWindow : Window
         AddChoice(SortBox, "完成进度", "progress");
         AddChoice(SortBox, "最近更新", "updated");
         AddChoice(SortBox, "事项名称", "title");
+        AddChoice(WorkspaceModeBox, "自动（含作业进件槽）", "auto");
+        AddChoice(WorkspaceModeBox, "仅个人待办（极简）", "personal");
+        AddChoice(WorkspaceModeBox, "作业台优先", "jobs");
+        foreach (var preset in QuickCaptureHotkey.Presets)
+        {
+            AddChoice(QuickHotkeyBox, preset.Label, preset.Key);
+        }
     }
 
     private static void AddChoice(ComboBox box, string label, string value)
@@ -285,6 +297,8 @@ public partial class FloatingWidgetWindow : Window
         SelectChoice(ThemeBox, settings.WidgetTheme);
         SelectChoice(ViewBox, settings.WidgetView);
         SelectChoice(SortBox, settings.TaskSort);
+        SelectChoice(WorkspaceModeBox, settings.WorkspaceMode);
+        SelectChoice(QuickHotkeyBox, settings.QuickCaptureHotkey);
         RefreshProjectChoices();
         AlwaysOnTopButton.Content = settings.WidgetAlwaysOnTop ? "窗口置顶：已开启" : "窗口置顶：未开启";
         StartWithWindowsButton.Content = settings.StartWithWindows ? "开机启动：已开启" : "开机启动：未开启";
@@ -448,7 +462,7 @@ public partial class FloatingWidgetWindow : Window
     {
         var candidates = (CalendarEnabled ? CalendarTasks() : FilterTasks()).ToList();
         RefreshWidgetSummary(candidates);
-        var limit = CalendarEnabled ? _calendarVisibleLimit : 12;
+        var limit = CalendarEnabled ? _calendarVisibleLimit : _listVisibleLimit;
         var ordered = CalendarEnabled ? candidates.OrderBy(task => TaskExport.DateOf(task) ?? DateTime.MaxValue).ThenBy(task => task.IsCompleted).ThenBy(task => task.Title) : SortTasks(candidates);
         var visible = ordered.Take(limit).ToList();
         var editingTask = _runtime.State.Tasks.FirstOrDefault(task => task.Id == _editingTaskId && !task.IsDeleted);
@@ -519,7 +533,7 @@ public partial class FloatingWidgetWindow : Window
         EmptyState.Content = string.IsNullOrWhiteSpace(_widgetSearch) ? "＋ 暂无事项" : "没有匹配的待办";
         var remaining = candidates.Count - visible.Count(candidates.Contains);
         MoreTasksButton.Visibility = remaining > 0 ? Visibility.Visible : Visibility.Collapsed;
-        MoreTasksButton.Content = remaining > 0 ? CalendarEnabled ? $"继续显示（还有 {remaining} 项）" : $"还有 {remaining} 项 ↗" : string.Empty;
+        MoreTasksButton.Content = remaining > 0 ? $"继续显示（还有 {remaining} 项）" : string.Empty;
     }
 
     private void RefreshWidgetSummary(IReadOnlyCollection<TodoTask> candidates)
@@ -1528,10 +1542,30 @@ public partial class FloatingWidgetWindow : Window
     private void SettingSelection_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_isInitializing) return;
+        var previousView = _runtime.State.Settings.WidgetView;
+        var previousProject = _runtime.State.Settings.WidgetProjectFilter;
+        var previousSort = _runtime.State.Settings.TaskSort;
+        var previousHotkey = _runtime.State.Settings.QuickCaptureHotkey;
         if (ThemeBox.SelectedItem is ComboBoxItem theme) _runtime.State.Settings.WidgetTheme = theme.Tag?.ToString() ?? "ink";
         if (ViewBox.SelectedItem is ComboBoxItem view) _runtime.State.Settings.WidgetView = view.Tag?.ToString() ?? "all";
         if (SortBox.SelectedItem is ComboBoxItem sort) _runtime.State.Settings.TaskSort = sort.Tag?.ToString() ?? "smart";
         if (ProjectBox.SelectedItem is ComboBoxItem project) _runtime.State.Settings.WidgetProjectFilter = project.Tag?.ToString() ?? string.Empty;
+        if (WorkspaceModeBox.SelectedItem is ComboBoxItem mode) _runtime.State.Settings.WorkspaceMode = mode.Tag?.ToString() ?? "auto";
+        if (QuickHotkeyBox.SelectedItem is ComboBoxItem hotkey)
+        {
+            var nextHotkey = hotkey.Tag?.ToString() ?? "Ctrl+Alt+N";
+            if (!string.Equals(previousHotkey, nextHotkey, StringComparison.OrdinalIgnoreCase))
+            {
+                _runtime.ApplyQuickCaptureHotkey(nextHotkey);
+                return;
+            }
+        }
+        if (previousView != _runtime.State.Settings.WidgetView
+            || previousProject != _runtime.State.Settings.WidgetProjectFilter
+            || previousSort != _runtime.State.Settings.TaskSort)
+        {
+            _listVisibleLimit = 12;
+        }
         _runtime.SaveAndRefresh();
     }
 
@@ -1557,6 +1591,7 @@ public partial class FloatingWidgetWindow : Window
         }
 
         _widgetSearch = WidgetSearchBox.Text;
+        _listVisibleLimit = 12;
         RefreshTasks();
     }
 

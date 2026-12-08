@@ -1,7 +1,7 @@
-param([switch]$Portable, [string]$SourceRevision = '', [switch]$SourceDirty)
+param([switch]$Portable, [switch]$FrameworkDependent, [string]$SourceRevision = '', [switch]$SourceDirty)
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath($PSScriptRoot)
-$packageName = if ($Portable) { 'portable' } else { 'native' }
+$packageName = if ($Portable) { 'portable' } elseif ($FrameworkDependent) { 'native-lite' } else { 'native' }
 $stageApp = Join-Path $projectRoot ("release-native-staging\" + $packageName + "-" + [guid]::NewGuid().ToString('N'))
 $releaseApp = Join-Path $projectRoot ("release\" + $packageName)
 $backupApp = Join-Path $projectRoot ("release-previous\" + $packageName + "-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
@@ -18,10 +18,25 @@ function Assert-Child([string]$Path) {
 }
 @($stageApp,$releaseApp,$backupApp,$validationRoot) | ForEach-Object { Assert-Child $_ }
 New-Item -ItemType Directory -Path $validationRoot -Force | Out-Null
-$arguments = @('publish',(Join-Path $projectRoot 'DeskTodoWidget.csproj'),'-c','Release','-r','win-x64','--self-contained','true','-o',$stageApp,'-p:DebugType=None','-p:DebugSymbols=false','-p:NuGetAudit=false')
-if ($Portable) { $arguments += @('-p:PortableBuild=true','-p:PublishSingleFile=true','-p:IncludeNativeLibrariesForSelfExtract=true','-p:EnableCompressionInSingleFile=true') }
+$selfContained = if ($FrameworkDependent) { 'false' } else { 'true' }
+$arguments = @(
+    'publish',(Join-Path $projectRoot 'DeskTodoWidget.csproj'),
+    '-c','Release','-r','win-x64','--self-contained',$selfContained,'-o',$stageApp,
+    '-p:DebugType=None','-p:DebugSymbols=false','-p:NuGetAudit=false',
+    '-p:SatelliteResourceLanguages=zh-Hans',
+    '-p:PublishSingleFile=true',
+    '-p:DebuggerSupport=false',
+    '-p:EventSourceSupport=false',
+    '-p:MetadataUpdaterSupport=false',
+    '-p:HttpActivityPropagationSupport=false',
+    '-p:EnableUnsafeBinaryFormatterSerialization=false'
+)
+if (-not $FrameworkDependent) { $arguments += @('-p:IncludeNativeLibrariesForSelfExtract=true','-p:EnableCompressionInSingleFile=true') }
+if ($Portable) { $arguments += @('-p:PortableBuild=true') }
 & dotnet @arguments
 if ($LASTEXITCODE -ne 0) { throw 'Publish failed; installed version was not changed.' }
+Get-ChildItem -LiteralPath $stageApp -Filter 'createdump.exe' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem -LiteralPath $stageApp -Filter '*.pdb' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 $stageExe = Join-Path $stageApp 'DeskTodoWidget.exe'
 if (-not (Test-Path -LiteralPath $stageExe)) { throw 'Missing executable.' }
 Rename-Item -LiteralPath $stageExe -NewName $executableName
@@ -65,7 +80,7 @@ foreach ($folder in @('JobKernel','JobKernel.Tests','Models','Services','Views',
 $sourceHashes = @($sourceFiles | Sort-Object FullName | ForEach-Object { [ordered]@{ path=$_.FullName.Substring($projectRoot.Length + 1); sha256=(Get-FileHash -LiteralPath $_.FullName).Hash } })
 $files = @(Get-ChildItem -LiteralPath $stageApp -File -Recurse | ForEach-Object { [ordered]@{ path=$_.FullName.Substring($stageApp.Length + 1); sha256=(Get-FileHash -LiteralPath $_.FullName).Hash } })
 $manifest = [ordered]@{
-    appVersion=$version; builtAt=(Get-Date).ToString('o'); runtime='win-x64'; selfContained=$true; portable=[bool]$Portable
+    appVersion=$version; builtAt=(Get-Date).ToString('o'); runtime='win-x64'; selfContained=(-not [bool]$FrameworkDependent); portable=[bool]$Portable
     executableName=$executableName
     sourceRevision=$SourceRevision; sourceDirty=[bool]$SourceDirty; sourceFiles=$sourceHashes
     executableSha256=(Get-FileHash -LiteralPath $stageExe).Hash; dotnetSdk=(& dotnet --version)

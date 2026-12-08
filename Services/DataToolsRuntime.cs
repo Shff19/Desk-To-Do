@@ -86,7 +86,7 @@ public sealed partial class AppRuntime
         foreach (var detail in _detailWindows.Values.ToArray()) detail.Close();
         foreach (var jobDetail in _jobDetailWindows.Values.ToArray()) jobDetail.Close();
         WidgetWindow?.DiscardEditorsForRestore();
-        State = imported; _undoAction = null; _undoCompletionId = null;
+        State = imported; _undoStack.Clear(); RegisterQuickCaptureHotkey();
         WidgetWindow?.RestoreQuickDraft();
         SaveAndRefresh(); RefreshDesktopNotes(); Announce("完整数据已导入，导入前的数据已自动备份。");
         if (State.ReminderInbox.Count > 0) PresentReminders();

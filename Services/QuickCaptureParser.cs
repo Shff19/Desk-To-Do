@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using DeskTodoWidget.Models;
 
 namespace DeskTodoWidget.Services;
 
@@ -14,6 +15,9 @@ public static partial class QuickCaptureParser
     [GeneratedRegex(@"^(?:(?<period>上午|中午|下午|晚上)\s*)?(?<hour>\d{1,2})(?:\s*[:：]\s*(?<minute>\d{2})|\s*点(?:\s*(?<minute2>\d{1,2})\s*分?)?)?(?=\s)")]
     private static partial Regex TimePattern();
 
+    [GeneratedRegex(@"(?:^|\s)(?<tag>#[^\s#!！]+|[!！](?:紧急|高|低|中|urgent|high|low|normal))(?=$|\s)", RegexOptions.IgnoreCase)]
+    private static partial Regex MetadataTagPattern();
+
     public static (string Title, DateTime? DueDate, DateTime? ReminderAt) Parse(string title, DateTime? dueDate, DateTime today)
     {
         var text = title.Trim();
@@ -24,6 +28,44 @@ public static partial class QuickCaptureParser
 
         DateTime? reminder = clock is { } time ? date.Date.Add(time) : null;
         return (rest, date.Date, reminder);
+    }
+
+    public static (string Title, DateTime? DueDate, DateTime? ReminderAt, string Project, TodoPriority Priority) ParseFull(
+        string title, DateTime? dueDate, string project, DateTime today)
+    {
+        var raw = title.Trim();
+        var resolvedProject = project.Trim();
+        var priority = TodoPriority.Normal;
+        var matches = MetadataTagPattern().Matches(raw);
+        if (matches.Count > 0)
+        {
+            var stripped = MetadataTagPattern().Replace(raw, " ").Trim();
+            if (!string.IsNullOrWhiteSpace(stripped))
+            {
+                foreach (Match match in matches)
+                {
+                    var token = match.Groups["tag"].Value;
+                    if (token.StartsWith('#') && token.Length > 1 && string.IsNullOrEmpty(resolvedProject))
+                    {
+                        resolvedProject = token[1..];
+                    }
+                    else if (token.Length > 1 && (token[0] == '!' || token[0] == '！'))
+                    {
+                        priority = token[1..].ToLowerInvariant() switch
+                        {
+                            "紧急" or "urgent" => TodoPriority.Urgent,
+                            "高" or "high" => TodoPriority.High,
+                            "低" or "low" => TodoPriority.Low,
+                            _ => TodoPriority.Normal
+                        };
+                    }
+                }
+                raw = stripped;
+            }
+        }
+
+        var (parsedTitle, parsedDue, parsedReminder) = Parse(raw, dueDate, today);
+        return (parsedTitle, parsedDue, parsedReminder, resolvedProject, priority);
     }
 
     private static bool TrySplit(string text, DateTime today, out DateTime date, out TimeSpan? clock, out string title)

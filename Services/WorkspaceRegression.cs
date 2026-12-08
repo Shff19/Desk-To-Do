@@ -99,5 +99,23 @@ internal static class WorkspaceRegression
   runtime.State.ReminderInbox.Add(remind.Id);
   runtime.HandleReminderCommand("action=hour&id="+remind.Id.ToString("D"));
   Check(!runtime.State.ReminderInbox.Contains(remind.Id) && remind.ReminderAt>DateTime.Now.AddMinutes(50),"Notification snooze command");
+  var full = QuickCaptureParser.ParseFull("明天 14:30 评审设计 #产品 !高", null, "", new DateTime(2026, 5, 1));
+  Check(full.Title == "评审设计" && full.DueDate == new DateTime(2026, 5, 2) && full.ReminderAt == new DateTime(2026, 5, 2, 14, 30, 0)
+      && full.Project == "产品" && full.Priority == TodoPriority.High, "QuickCapture metadata tags");
+  var explicitProject = QuickCaptureParser.ParseFull("发版检查 #被忽略 !紧急", null, "显式项目", new DateTime(2026, 5, 1));
+  Check(explicitProject.Project == "显式项目" && explicitProject.Priority == TodoPriority.Urgent, "Explicit project precedence");
+  Check(QuickCaptureHotkey.TryParse("Ctrl+Shift+N", out _, out var vk, out var disp) && vk == 'N' && disp == "Ctrl+Shift+N", "Hotkey parser valid");
+  Check(!QuickCaptureHotkey.TryParse("None", out _, out _, out _) && !QuickCaptureHotkey.TryParse("InvalidKey", out _, out _, out _), "Hotkey parser disable/invalid");
+  var u1 = new TodoTask { Title = "撤销一" };
+  var u2 = new TodoTask { Title = "撤销二" };
+  runtime.State.Tasks.Add(u1); runtime.State.Tasks.Add(u2);
+  runtime.DeleteTask(u1); runtime.DeleteTask(u2);
+  Check(u1.IsDeleted && u2.IsDeleted && runtime.UndoDepth >= 2, "Multi-step undo push");
+  runtime.UndoLastAction(); Check(!u2.IsDeleted && u1.IsDeleted, "Multi-step undo 1");
+  runtime.UndoLastAction(); Check(!u1.IsDeleted, "Multi-step undo 2");
+  runtime.State.Settings.WorkspaceMode = "personal";
+  Check(runtime.State.Settings.WorkspaceMode == "personal", "WorkspaceMode personal");
+  runtime.State.Settings.WorkspaceMode = "unknown";
+  Check(runtime.State.Settings.WorkspaceMode == "auto", "WorkspaceMode fallback");
  }
 }

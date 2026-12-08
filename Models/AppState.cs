@@ -86,11 +86,11 @@ public sealed class AppState
         Notes ??= [];
         Settings ??= new WidgetSettings();
         DueReminderDeliveries ??= [];
-        foreach(var id in DueReminderDeliveries.Keys.Where(id=>!Tasks.Any(t=>t.Id==id)).ToArray()) DueReminderDeliveries.Remove(id);
+        var taskIds = Tasks.Select(task => task.Id).ToHashSet();
+        foreach (var id in DueReminderDeliveries.Keys.Where(id => !taskIds.Contains(id)).ToArray()) DueReminderDeliveries.Remove(id);
         Settings.Reminders ??= new(); Settings.Reminders.Normalize();
         QuickDraft ??= new(); InlineDrafts ??= [];
         QuickDraft.Title ??= ""; QuickDraft.Project ??= ""; QuickDraft.DateText ??= "";
-        var taskIds = Tasks.Select(task => task.Id).ToHashSet();
         foreach (var id in InlineDrafts.Keys.Where(id => !taskIds.Contains(id) || InlineDrafts[id] is null).ToArray()) InlineDrafts.Remove(id);
         foreach (var draft in InlineDrafts.Values)
         {
@@ -107,7 +107,8 @@ public sealed class AppState
         }
         // Checklist normalization may complete a task; reconcile reminders only
         // after that, so repeated save/import normalization is idempotent.
-        ReminderInbox = ReminderInbox.Where(id => Tasks.Any(t => t.Id == id && !t.IsDeleted && !t.IsCompleted)).Distinct().ToList();
+        var activeTaskIds = Tasks.Where(t => !t.IsDeleted && !t.IsCompleted).Select(t => t.Id).ToHashSet();
+        ReminderInbox = ReminderInbox.Where(activeTaskIds.Contains).Distinct().ToList();
 
         foreach (var shortcut in Shortcuts)
         {
@@ -258,11 +259,25 @@ public sealed class WidgetSettings : ObservableObject
     }
 
     private string _widgetProjectFilter = string.Empty;
+    private string _workspaceMode = "auto";
+    private string _quickCaptureHotkey = "Ctrl+Alt+N";
 
     public string WidgetProjectFilter
     {
         get => _widgetProjectFilter ?? string.Empty;
         set => SetField(ref _widgetProjectFilter, value?.Trim() ?? string.Empty);
+    }
+
+    public string WorkspaceMode
+    {
+        get => _workspaceMode;
+        set => SetField(ref _workspaceMode, value is "personal" or "jobs" ? value : "auto");
+    }
+
+    public string QuickCaptureHotkey
+    {
+        get => _quickCaptureHotkey;
+        set => SetField(ref _quickCaptureHotkey, string.IsNullOrWhiteSpace(value) ? "Ctrl+Alt+N" : value.Trim());
     }
 
     public List<Guid> FavoriteShortcutIds { get; set; } = [];

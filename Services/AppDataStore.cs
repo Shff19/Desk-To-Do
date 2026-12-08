@@ -172,10 +172,21 @@ public sealed class AppDataStore
         return backup;
     }
 
-    public void Save(AppState state)
+    public byte[] SerializeSnapshot(AppState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         state.Normalize();
+        return JsonSerializer.SerializeToUtf8Bytes(state, _serializerOptions);
+    }
+
+    public void Save(AppState state)
+    {
+        SaveSnapshot(SerializeSnapshot(state));
+    }
+
+    public void SaveSnapshot(byte[] utf8Json)
+    {
+        ArgumentNullException.ThrowIfNull(utf8Json);
 
         var directory = Path.GetDirectoryName(DataFilePath)
             ?? throw new InvalidOperationException("无法确定数据目录。");
@@ -189,7 +200,7 @@ public sealed class AppDataStore
         {
             using (var stream = File.Create(temporaryFile))
             {
-                JsonSerializer.Serialize(stream, state, _serializerOptions);
+                stream.Write(utf8Json);
                 stream.Flush(flushToDisk: true);
             }
 
@@ -198,25 +209,29 @@ public sealed class AppDataStore
                 var backupDirectory = Path.Combine(directory, "backups");
                 Directory.CreateDirectory(backupDirectory);
                 var dailyBackup = Path.Combine(backupDirectory, $"{Path.GetFileNameWithoutExtension(DataFilePath)}-{DateTime.Today:yyyyMMdd}.json");
-                if (!File.Exists(dailyBackup)) File.Copy(DataFilePath, dailyBackup, overwrite: false);
+                var createdDailyBackup = !File.Exists(dailyBackup);
+                if (createdDailyBackup) File.Copy(DataFilePath, dailyBackup, overwrite: false);
                 File.Replace(temporaryFile, DataFilePath, DataFilePath + ".previous.json");
-                // Prune only this data file's dated snapshots. Never touch other user files.
-                var prefix = Path.GetFileNameWithoutExtension(DataFilePath) + "-";
-                foreach (var old in Directory.GetFiles(backupDirectory, prefix + "????????.json")
-                             .Where(p =>
-                             {
-                                 var stem = Path.GetFileNameWithoutExtension(p);
-                                 return stem.Length == prefix.Length + 8
-                                     && DateTime.TryParseExact(
-                                         stem.AsSpan(prefix.Length),
-                                         "yyyyMMdd",
-                                         System.Globalization.CultureInfo.InvariantCulture,
-                                         System.Globalization.DateTimeStyles.None,
-                                         out _);
-                             })
-                             .OrderByDescending(Path.GetFileName).Skip(14))
+                // Prune only when a new daily snapshot was created. Never touch other user files.
+                if (createdDailyBackup)
                 {
-                    try { File.Delete(old); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                    var prefix = Path.GetFileNameWithoutExtension(DataFilePath) + "-";
+                    foreach (var old in Directory.GetFiles(backupDirectory, prefix + "????????.json")
+                                 .Where(p =>
+                                 {
+                                     var stem = Path.GetFileNameWithoutExtension(p);
+                                     return stem.Length == prefix.Length + 8
+                                         && DateTime.TryParseExact(
+                                             stem.AsSpan(prefix.Length),
+                                             "yyyyMMdd",
+                                             System.Globalization.CultureInfo.InvariantCulture,
+                                             System.Globalization.DateTimeStyles.None,
+                                             out _);
+                                 })
+                                 .OrderByDescending(Path.GetFileName).Skip(14))
+                    {
+                        try { File.Delete(old); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                    }
                 }
             }
             else File.Move(temporaryFile, DataFilePath);

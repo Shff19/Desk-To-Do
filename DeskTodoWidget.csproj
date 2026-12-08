@@ -12,7 +12,8 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>DeskTodoWidget</AssemblyName>
     <RootNamespace>DeskTodoWidget</RootNamespace>
-    <Version>2.23.1</Version>
+    <Version>2.24.0</Version>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <ApplicationManifest>Properties\app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\hs-icon.ico</ApplicationIcon>
     <!-- WPF owns the UI; WinForms is used only for tray and file/color helpers. -->
@@ -21,13 +22,17 @@
   <PropertyGroup Condition="'$(PortableBuild)' == 'true'"><DefineConstants>$(DefineConstants);PORTABLE</DefineConstants></PropertyGroup>
   <ItemGroup>
     <Compile Remove="release-previous\**\*.cs" />
+    <Compile Remove="legacy\**" />
     <Compile Remove="JobKernel\**" />
     <Compile Remove="JobKernel.Tests\**" />
     <Page Remove="release-previous\**\*.xaml" />
+    <Page Remove="legacy\**" />
     <Page Remove="JobKernel\**" />
     <Page Remove="JobKernel.Tests\**" />
+    <None Remove="legacy\**" />
     <None Remove="JobKernel\**" />
     <None Remove="JobKernel.Tests\**" />
+    <Content Remove="legacy\**" />
     <Content Remove="JobKernel\**" />
     <Content Remove="JobKernel.Tests\**" />
   </ItemGroup>
