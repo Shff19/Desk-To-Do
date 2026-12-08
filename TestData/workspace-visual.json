@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 4,
+  "tasks": [
+    {
+      "id": "30000000-0000-0000-0000-000000000001",
+      "title": "确认设计稿与交付安排",
+      "project": "产品更新",
+      "category": "工作",
+      "notes": "检查移动端和桌面端的交互说明。\n保留清晰的下一步。",
+      "startDate": "2026-09-10T00:00:00",
+      "dueDate": "2026-09-11T00:00:00",
+      "status": "InProgress",
+      "priority": "High",
+      "stepTotal": 3,
+      "stepCurrent": 1,
+      "progress": 33,
+      "checklist": [
+        {
+          "id": "40000000-0000-0000-0000-000000000001",
+          "title": "检查标题和日期输入",
+          "done": true
+        },
+        {
+          "id": "40000000-0000-0000-0000-000000000002",
+          "title": "验证提醒与保存",
+          "done": false
+        },
+        {
+          "id": "40000000-0000-0000-0000-000000000003",
+          "title": "完成发布",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "30000000-0000-0000-0000-000000000002",
+      "title": "整理本周待办与会议记录",
+      "category": "计划",
+      "dueDate": "2026-09-10T00:00:00",
+      "status": "NotStarted",
+      "priority": "Normal"
+    },
+    {
+      "id": "30000000-0000-0000-0000-000000000003",
+      "title": "读完《设计中的设计》并整理笔记",
+      "category": "个人",
+      "status": "InProgress",
+      "progress": 50,
+      "priority": "Low"
+    }
+  ],
+  "notes": [],
+  "shortcuts": [
+    {
+      "id": "50000000-0000-0000-0000-000000000001",
+      "name": "浏览器",
+      "target": "https://example.com",
+      "icon": "🌐"
+    }
+  ],
+  "settings": {
+    "widgetTheme": "ocean",
+    "widgetTextColor": "ice",
+    "widgetAlwaysOnTop": false,
+    "backgroundOpacityPercent": 80,
+    "contentOpacityPercent": 92,
+    "textOpacityPercent": 100,
+    "widgetLeft": 80,
+    "widgetTop": 100,
+    "reminders": {
+      "enabled": false
+    },
+    "startWithWindows": false
+  }
+}

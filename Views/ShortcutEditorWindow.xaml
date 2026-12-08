@@ -1,0 +1,38 @@
+﻿<Window x:Class="DeskTodoWidget.Views.ShortcutEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="快捷启动" AllowDrop="True" PreviewDragOver="Shortcut_DragOver" PreviewDrop="Shortcut_Drop"
+        Width="520"
+        Height="660"
+        MinWidth="480" MinHeight="560" ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+    <Grid Margin="22">
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <Border Style="{StaticResource GlassCardStrong}" Padding="24">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="0,0,14,0">
+                    <TextBlock x:Name="EditorTitleText" Text="添加快捷启动" FontFamily="Microsoft YaHei UI" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock Text="将桌面图标拖到这里即可填入名称、路径和图标，也可浏览选择文件。保存后才会添加，不会立即启动。" FontFamily="Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,5,0,20" />
+                    <TextBlock Text="名称 *" FontFamily="Microsoft YaHei UI" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                    <TextBox x:Name="NameBox" Margin="0,7,0,16" />
+                    <TextBlock Text="图标：选择已有图标，或上传图片" FontFamily="Microsoft YaHei UI" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                    <WrapPanel x:Name="IconChoices" Margin="0,7,0,8" />
+                    <DockPanel Margin="0,0,0,10"><Button DockPanel.Dock="Right" Click="UploadIcon_Click" Margin="8,0,0,0">上传图片…</Button><ContentControl x:Name="IconPreview" Width="40" DockPanel.Dock="Left" /><TextBox x:Name="IconBox" TextChanged="IconBox_TextChanged" ToolTip="也可输入 Emoji 或字符" /></DockPanel>
+                    <TextBlock Text="PNG / JPG / ICO / BMP，最大 5 MB；图片随快捷项保存。" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,12" />
+                    <TextBlock Text="网址或文件路径 *" FontFamily="Microsoft YaHei UI" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                    <Grid Margin="0,7,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBox x:Name="TargetBox" />
+                        <Button Grid.Column="2" Style="{StaticResource GhostButton}" Click="Browse_Click">文件…</Button>
+                    </Grid>
+                    <Button Click="BrowseFolder_Click" HorizontalAlignment="Left" Margin="0,8,0,0" Style="{StaticResource GhostButton}">选择文件夹…</Button>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Style="{StaticResource GhostButton}" Click="Cancel_Click" Margin="0,0,8,0" IsCancel="True">取消</Button>
+            <Button Click="Save_Click" IsDefault="True">保存快捷方式</Button>
+        </StackPanel>
+    </Grid>
+</Window>

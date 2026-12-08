@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 3,
+  "tasks": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "title": "\u4ECA\u665A\u5B8C\u6210\u5BA2\u6237\u63D0\u6848\u7EC8\u7A3F",
+      "project": "\u91CD\u70B9\u5DE5\u4F5C",
+      "category": "",
+      "notes": "",
+      "startDate": null,
+      "dueDate": "2026-08-28T00:00:00",
+      "reminderAt": null,
+      "progress": 60,
+      "stepCurrent": 3,
+      "stepTotal": 5,
+      "status": "InProgress",
+      "priority": "Urgent",
+      "showOnWidget": true,
+      "reminderSent": false,
+      "createdAt": "2026-08-28T10:00:00",
+      "updatedAt": "2026-08-28T15:57:01.5764231+08:00"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "title": "\u786E\u8BA4\u4E0B\u5468\u884C\u7A0B\u4E0E\u4F1A\u8BAE\u8D44\u6599",
+      "project": "\u51FA\u884C",
+      "category": "",
+      "notes": "",
+      "startDate": null,
+      "dueDate": "2026-08-29T00:00:00",
+      "reminderAt": null,
+      "progress": 35,
+      "stepCurrent": 0,
+      "stepTotal": 0,
+      "status": "InProgress",
+      "priority": "High",
+      "showOnWidget": true,
+      "reminderSent": false,
+      "createdAt": "2026-08-28T10:00:00",
+      "updatedAt": "2026-08-28T10:00:00"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "title": "\u6574\u7406\u672C\u5468\u96F6\u6563\u8BB0\u5F55",
+      "project": "",
+      "category": "\u65E5\u5E38",
+      "notes": "",
+      "startDate": null,
+      "dueDate": null,
+      "reminderAt": null,
+      "progress": 0,
+      "stepCurrent": 0,
+      "stepTotal": 0,
+      "status": "NotStarted",
+      "priority": "Normal",
+      "showOnWidget": true,
+      "reminderSent": false,
+      "createdAt": "2026-08-28T10:00:00",
+      "updatedAt": "2026-08-28T10:00:00"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000004",
+      "title": "\u66F4\u65B0\u4E2A\u4EBA\u8F6F\u4EF6\u6E05\u5355",
+      "project": "",
+      "category": "\u5907\u7528",
+      "notes": "",
+      "startDate": null,
+      "dueDate": null,
+      "reminderAt": null,
+      "progress": 0,
+      "stepCurrent": 0,
+      "stepTotal": 0,
+      "status": "NotStarted",
+      "priority": "Low",
+      "showOnWidget": true,
+      "reminderSent": false,
+      "createdAt": "2026-08-28T10:00:00",
+      "updatedAt": "2026-08-28T10:00:00"
+    }
+  ],
+  "shortcuts": [
+    {
+      "id": "10000000-0000-0000-0000-000000000001",
+      "name": "\u90AE\u4EF6",
+      "target": "https://outlook.com",
+      "icon": "M",
+      "createdAt": "2026-08-28T10:00:00"
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000002",
+      "name": "\u4E91\u76D8",
+      "target": "https://drive.google.com",
+      "icon": "D",
+      "createdAt": "2026-08-28T10:00:00"
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000003",
+      "name": "\u65E5\u5386",
+      "target": "https://calendar.google.com",
+      "icon": "C",
+      "createdAt": "2026-08-28T10:00:00"
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000004",
+      "name": "\u8D44\u6599",
+      "target": "https://example.com",
+      "icon": "N",
+      "createdAt": "2026-08-28T10:00:00"
+    }
+  ],
+  "notes": [
+    {
+      "id": "20000000-0000-0000-0000-000000000001",
+      "title": "\u4ECA\u5929\u8BB0\u5F97\u56DE\u7535",
+      "content": "\u786E\u8BA4\u65F6\u95F4\u540E\uFF0C\u628A\u7ED3\u679C\u8865\u5145\u5230\u4E8B\u9879\u5907\u6CE8\u4E2D\u3002",
+      "color": "#DCE7FF",
+      "desktopVisible": true,
+      "pinOnTop": true,
+      "hasSavedPosition": true,
+      "desktopLeft": 1080,
+      "desktopTop": 120,
+      "createdAt": "2026-08-28T10:00:00",
+      "updatedAt": "2026-08-28T10:00:00",
+      "preview": "\u786E\u8BA4\u65F6\u95F4\u540E\uFF0C\u628A\u7ED3\u679C\u8865\u5145\u5230\u4E8B\u9879\u5907\u6CE8\u4E2D\u3002"
+    }
+  ],
+  "settings": {
+    "widgetVisible": true,
+    "widgetLocked": false,
+    "widgetLeft": 620,
+    "widgetTop": 100,
+    "widgetOpacityPercent": 100,
+    "backgroundOpacityPercent": 68,
+    "contentOpacityPercent": 100,
+    "widgetTheme": "ink",
+    "widgetView": "all",
+    "taskSort": "priority",
+    "favoriteShortcutIds": [
+      "10000000-0000-0000-0000-000000000001",
+      "10000000-0000-0000-0000-000000000002",
+      "10000000-0000-0000-0000-000000000003",
+      "10000000-0000-0000-0000-000000000004"
+    ],
+    "shortcutsInitialized": true
+  }
+}

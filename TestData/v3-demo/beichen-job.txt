@@ -1,0 +1,9 @@
+desk-todo-job: 1
+客户: 北辰出版
+语对: en-US > zh-CN
+量: 3200字
+文件数: 4
+窗口: 2026-11-10 ~ 2026-11-14
+项目: 秋季手册
+缺文件: ch03.docx; glossary.xlsx
+已到: ch01.docx; ch02.docx

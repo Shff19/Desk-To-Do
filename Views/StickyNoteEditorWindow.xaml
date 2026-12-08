@@ -1,0 +1,47 @@
+﻿<Window x:Class="DeskTodoWidget.Views.StickyNoteEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="醒目便签"
+        Width="540"
+        Height="650" MinHeight="480" MinWidth="460"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+    <Grid Margin="22">
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <Border Style="{StaticResource GlassCardStrong}" Padding="24">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,0,14,0">
+                <TextBlock x:Name="EditorTitleText" Text="新建醒目便签" FontFamily="Microsoft YaHei UI" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                <TextBlock Text="便签适合放置必须一眼看见的提醒；可以单独悬浮在桌面上。" FontFamily="Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,5,0,20" />
+                <TextBlock Text="标题" FontFamily="Microsoft YaHei UI" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                <TextBox x:Name="TitleBox" Margin="0,7,0,16" />
+                <TextBlock Text="醒目颜色" FontFamily="Microsoft YaHei UI" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                <ComboBox x:Name="ColorBox" Margin="0,7,0,16">
+                    <ComboBoxItem Tag="#FFF4B8" Content="柔黄 · 普通提醒" />
+                    <ComboBoxItem Tag="#FFD6D6" Content="浅红 · 紧急提醒" />
+                    <ComboBoxItem Tag="#D9F7E6" Content="浅绿 · 已准备好" />
+                    <ComboBoxItem Tag="#DCE7FF" Content="浅蓝 · 信息" />
+                    <ComboBoxItem Tag="#EBDDFF" Content="浅紫 · 灵感" />
+                    <ComboBoxItem Tag="#FFE8C7" Content="杏桃 · 轻提醒" />
+                    <ComboBoxItem Tag="#FFCBE7" Content="樱花 · 生活" />
+                    <ComboBoxItem Tag="#CFF4F2" Content="青瓷 · 平静" />
+                    <ComboBoxItem Tag="#E6D5FF" Content="薰衣草 · 创意" />
+                    <ComboBoxItem Tag="#FFE0C2" Content="蜜桃 · 计划" />
+                    <ComboBoxItem Tag="#D8E8C3" Content="青柠 · 健康" />
+                    <ComboBoxItem Tag="#D6E0F5" Content="雾霭蓝 · 低调" />
+                    <ComboBoxItem Tag="#F5D6E8" Content="莓果粉 · 重要" />
+                    <ComboBoxItem Tag="#D9D5C7" Content="沙色 · 归档" />
+                    <ComboBoxItem Tag="#D5F0D2" Content="鼠尾草 · 已确认" />
+                </ComboBox>
+                <TextBlock Text="内容" FontFamily="Microsoft YaHei UI" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                <TextBox x:Name="ContentBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="128" Margin="0,7,0,14" />
+                <CheckBox x:Name="DesktopVisibleCheckBox" Content="在桌面显示这张便签" FontFamily="Microsoft YaHei UI" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8" />
+                <CheckBox x:Name="PinOnTopCheckBox" Content="置顶显示（适合重要提醒）" FontFamily="Microsoft YaHei UI" Foreground="{DynamicResource TextBrush}" />
+            </StackPanel></ScrollViewer>
+        </Border>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Style="{StaticResource GhostButton}" Click="Cancel_Click" Margin="0,0,8,0" IsCancel="True">取消</Button>
+            <Button Click="Save_Click" IsDefault="True">保存便签</Button>
+        </StackPanel>
+    </Grid>
+</Window>
