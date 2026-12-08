@@ -8,9 +8,16 @@ public sealed partial class AppRuntime
 {
     public string Notice { get; private set; } = "";
     public Guid? NoticeTaskId { get; private set; }
-    private Guid? _undoCompletionId;
-    private DateTime _undoCompletionVersion;
-    public bool CanUndoCompletion => State.Tasks.Any(t => t.Id == _undoCompletionId && !t.IsDeleted && t.IsCompleted && t.UpdatedAt == _undoCompletionVersion && t.BeforeCompletion is not null);
+    public bool CanUndoCompletion
+    {
+        get
+        {
+            if (_undoStack.Count == 0) return false;
+            var top = _undoStack[^1];
+            return top.CompletionTaskId is { } id
+                && State.Tasks.Any(t => t.Id == id && !t.IsDeleted && t.IsCompleted && t.UpdatedAt == top.CompletionVersion && t.BeforeCompletion is not null);
+        }
+    }
     public void Announce(string message, Guid? taskId = null)
     {
         Notice = message; NoticeTaskId = taskId;
@@ -19,16 +26,23 @@ public sealed partial class AppRuntime
     public void TrackCompletion(TodoTask task)
     {
         if (!task.IsCompleted || task.BeforeCompletion is null) return;
-        _undoAction = null; UndoLabel = "撤销完成";
-        _undoCompletionId=task.Id;_undoCompletionVersion=task.UpdatedAt;
-        Notice="已完成："+task.Title;NoticeTaskId=task.Id;
+        if (_undoStack.Count > 0 && _undoStack[^1].CompletionTaskId == task.Id && _undoStack[^1].CompletionVersion == task.UpdatedAt)
+        {
+            Notice = "已完成：" + task.Title; NoticeTaskId = task.Id;
+            return;
+        }
+        PushUndo(() => { }, "撤销完成", task.Id, task.UpdatedAt);
+        Notice = "已完成：" + task.Title; NoticeTaskId = task.Id;
     }
     public void UndoCompletion()
     {
-        if (!CanUndoCompletion) { Announce("事项已被修改，无法撤销该次完成。"); return; }
-        ToggleTaskCompleted(State.Tasks.First(t => t.Id == _undoCompletionId), false);
-        _undoCompletionId = null;
-        Announce("已恢复完成前的状态和进度。");
+        if (!CanUndoCompletion)
+        {
+            if (_undoStack.Count > 0 && _undoStack[^1].CompletionTaskId.HasValue) _undoStack.RemoveAt(_undoStack.Count - 1);
+            Announce("事项已被修改，无法撤销该次完成。");
+            return;
+        }
+        UndoLastAction();
     }
     public void RestoreReadableAppearance()
     {

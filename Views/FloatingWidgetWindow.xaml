@@ -429,7 +429,7 @@
                     </Grid>
                     <Grid Margin="0,9,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBox x:Name="QuickTitleBox" Style="{StaticResource GlassTextBox}" KeyDown="QuickTitleBox_KeyDown" ToolTip="可写「周五 例会」「下周一 评审」「3月5日 下午3点 发版」" />
+                        <TextBox x:Name="QuickTitleBox" Style="{StaticResource GlassTextBox}" KeyDown="QuickTitleBox_KeyDown" ToolTip="可写「周五 例会 #设计 !高」「下周一 评审」「3月5日 下午3点 发版」" />
                         <Button Grid.Column="2" Style="{StaticResource PanelButton}" Background="#C33CC5B8" Foreground="{DynamicResource WidgetDarkTextBrush}" FontWeight="SemiBold" Click="SaveQuickTask_Click">保存</Button>
                     </Grid>
                     <WrapPanel Margin="0,10,0,0">
@@ -491,6 +491,8 @@
                             </Expander>
                             <Expander Header="事项与数据" Margin="0,0,0,12" Expanded="Group_Expanded" Collapsed="Group_Expanded" Foreground="{DynamicResource TextBrush}">
                                 <StackPanel Margin="0,10,0,0">
+                                    <TextBlock Text="悬浮窗工作模式" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,5" />
+                                    <ComboBox x:Name="WorkspaceModeBox" MinHeight="38" Margin="0,0,0,10" SelectionChanged="SettingSelection_Changed" AutomationProperties.Name="悬浮窗工作模式" />
                                     <Button x:Name="SummaryVisibilityButton" Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="ToggleSummaryVisibility_Click" ToolTip="仅影响待办列表顶部的统计概览">显示列表概览</Button>
                                     <Button Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="OpenManagement_Click">打开事项管理 ↗</Button>
                                     <Button Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="ExportRange_Click">导出事项表格 / 日历…</Button>
@@ -502,7 +504,11 @@
                                 </StackPanel>
                             </Expander>
                             <Expander Header="窗口与启动" Margin="0,0,0,4" Expanded="Group_Expanded" Collapsed="Group_Expanded" Foreground="{DynamicResource TextBrush}">
-                                <StackPanel Margin="0,10,0,0"><Button x:Name="AlwaysOnTopButton" Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="AlwaysOnTop_Click" ToolTip="点击切换是否保持在其他窗口上方">窗口置顶</Button><Button x:Name="LockButton" Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="LockButton_Click" ToolTip="点击切换是否允许拖动窗口">锁定位置</Button><Button x:Name="StartWithWindowsButton" Style="{StaticResource PanelButton}" Margin="0" Click="StartWithWindows_Click" ToolTip="点击切换是否在登录 Windows 后自动启动">开机自动启动</Button></StackPanel>
+                                <StackPanel Margin="0,10,0,0">
+                                    <TextBlock Text="全局快记快捷键" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,5" />
+                                    <ComboBox x:Name="QuickHotkeyBox" MinHeight="38" Margin="0,0,0,10" SelectionChanged="SettingSelection_Changed" AutomationProperties.Name="全局快记快捷键" />
+                                    <Button x:Name="AlwaysOnTopButton" Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="AlwaysOnTop_Click" ToolTip="点击切换是否保持在其他窗口上方">窗口置顶</Button><Button x:Name="LockButton" Style="{StaticResource PanelButton}" Margin="0,0,0,8" Click="LockButton_Click" ToolTip="点击切换是否允许拖动窗口">锁定位置</Button><Button x:Name="StartWithWindowsButton" Style="{StaticResource PanelButton}" Margin="0" Click="StartWithWindows_Click" ToolTip="点击切换是否在登录 Windows 后自动启动">开机自动启动</Button>
+                                </StackPanel>
                             </Expander>
                         </StackPanel>
                     </ScrollViewer>

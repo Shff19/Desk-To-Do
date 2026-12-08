@@ -1,11 +1,7 @@
 # AGENTS.md · Desk Todo
 
-> 现役目录 `11_desk_todo`，展示名 Desk Todo；2026-11-05 更名提纲及旧路径见 [路径迁移对照](../PATH-MIGRATION.md)，细节见 CHANGELOG.md。
-
-
-> 这个夹子下所有改动的工作约定。动任何东西之前先读完本文件。
+> 独立仓库 `Desk-To-Do`（展示名 Desk Todo）的工作约定。动任何东西之前先读完本文件。
 > **改动明细**记在同目录 [`CHANGELOG.md`](CHANGELOG.md)——本文件只留提纲，不写细节。
-> 跨夹子通用约定见仓库根 [`../AGENTS.md`](../AGENTS.md)。
 
 ---
 
@@ -15,7 +11,7 @@
 - **面向谁**：作者自己在桌面上用。**本地优先：无需账号、无需联网。**
 - **它解决什么**：待办工具要么太重（要开一整个窗口），要么太轻（放不下重复、子任务、提醒）。这个悬浮在桌面上，随时能记、随时能打勾，同时有完整的日历、重复、提醒、备份能力。
 - **形态**：**WPF，`net10.0-windows`**。另有单文件便携版。
-- **源码版本**：**2.23.1**（`DeskTodoWidget.csproj` + `README.md` 双处维护）。数据格式仍为 5；现有发行包仍为 2.21.0，仪表盘仍打开该包。
+- **源码版本**：**2.24.0**（`DeskTodoWidget.csproj` + `README.md` 双处维护）。数据格式仍为 5。
 
 ### 两个发行形态，数据位置不同
 
@@ -47,8 +43,8 @@
 
 ## 三、使用说明
 
-双击 `启动桌面待办助手.cmd`，或 `release/native/DeskTodoWidget-2.21.0.exe`。
-便携版在 `release/portable/DeskTodoWidget-2.21.0.exe`。
+双击 `启动桌面待办助手.cmd`，或 `release/native/DeskTodoWidget-2.24.0.exe`。
+便携版在 `release/portable/DeskTodoWidget-2.24.0.exe`；已安装 .NET 10 Desktop Runtime 时可构建 `release/native-lite/DeskTodoWidget-2.24.0.exe`。
 
 ### 日常操作速查
 
@@ -214,6 +210,7 @@ export APPDATA='C:/Users/harold/AppData/Roaming' LOCALAPPDATA='C:/Users/harold/A
 
 | 日期 | 版本 | 一句话 |
 |---|---|---|
+| 2026-12-08 | 2.24.0 | 独立仓整理、工作模式切换、可配置全局快捷键、快记 `#项目`/`!优先级`、多步撤销栈、后台落盘与外观脏检查、单文件压缩与 `zh-Hans` 体积瘦身 |
 | 2026-11-18 | 2.23.0 | 补齐交付核对缺件投影核销、剪贴板/TSV进件与补全确认、在窗单抽屉、作业详情与改期试算、管理台作业页签、台账导出、V3 损坏恢复备份及构建清单哈希 |
 | 2026-11-12 | 2.22.0 V3 预览 | 进件槽和例外带；内核是作业单加只追加事件，旧待办留在个人侧槽 |
 | 2026-11-11 | 源码未替换启动程序 | 追加事项 CSV 和仪式模板；仪表盘仍启动 DeskTodoWidget-2.21.0.exe |

@@ -1,20 +1,22 @@
 # Desk Todo
 
-## 目录与展示名统一 · 2026-11-05
-
-当前展示名：**Desk Todo**。外层目录由 `11_DeskTodoWidget` 更名为 `11_desk_todo`；实际应用目录为 `11_desk_todo`。内部入口 `release/native/DeskTodoWidget-2.21.0.exe`、端口、存储键和数据身份保持不变。[完整路径对照及兼容边界](../PATH-MIGRATION.md)。
-
-
-> **HS 品牌更新 · 2026-11-05：** 本工具采用已定稿的纯红草书飞白 HS 标识与离线系统字体方案。界面/阅读与代码字体分别适配，已有主题与字体偏好继续生效。[品牌统一源与维护说明](../shared/brand/README.md)。
-
-
 Windows 10/11 x64、本地优先的桌面悬浮待办。默认只显示紧凑待办行；背景、内容和文字透明度可分别设置。无需账号或联网。
 
 ## 启动
 
-双击 `启动桌面待办助手.cmd`，或 `release/native/DeskTodoWidget-2.21.0.exe`。原生包自带运行时，请保留整个 native 目录。每次发布的 EXE 文件名自动附带项目版本号，启动器会识别版本化文件名，也兼容旧版入口。
+双击 `启动桌面待办助手.cmd`，或运行 `release/native/DeskTodoWidget-2.24.0.exe`。原生包现已采用单文件压缩发布（自带 .NET 10 运行时）。每次发布的 EXE 文件名自动附带项目版本号，启动器会自动识别最新版本化文件名，也兼容旧版入口。
 
-另有 `release/portable/DeskTodoWidget-2.21.0.exe` 单文件便携版，可直接复制到其他 Windows x64 电脑。该版本将个人内容存到 EXE 旁的 `Data`。分享时只分享程序和说明，不要包含自己的 Data。
+另有 `release/portable/DeskTodoWidget-2.24.0.exe` 单文件便携版（约 72.6 MB），可直接复制到其他 Windows x64 电脑，将个人数据存到 EXE 旁的 `Data` 目录。若本机已安装 .NET 10 Desktop Runtime，还可通过 `.\build-native.ps1 -FrameworkDependent` 构建约 24 MB 的轻量单文件版（输出至 `release/native-lite/`）。分享时只分享程序和说明，不要包含自己的 Data。
+
+## 2.24.0 检查与修复（2026-12-08）
+
+在保持数据格式版本 **5**、枚举契约及 `RepeatAnchorDay` 月度/年度重复锚定算法完全不变的前提下，完成独立仓库整理、核心体验升级、性能微调与发布包体积瘦身：
+
+- **悬浮窗工作模式与列表展开**：设置 → 事项与数据新增「悬浮窗工作模式」（自动 / 仅个人待办 / 作业台优先），纯待办用户可隐藏顶部作业进件槽；待办列表超过 12 项时可在悬浮窗内直接按需「继续显示」展开。
+- **可配置全局快记快捷键与快记元数据**：设置 → 窗口与启动支持切换全局快记快捷键（`Ctrl+Alt+N` / `Ctrl+Shift+N` / `Alt+Shift+N` / `Ctrl+Alt+T` / 禁用）并即时生效；快记支持尾缀 `#项目名` 与 `!紧急`/`!高`/`!低` 优先级标签解析。
+- **会话内多步撤销栈**：撤销由单步升级为最多 10 步的会话撤销栈，支持连续撤销删除与完成操作。
+- **持久化与渲染性能微调**：窗口拖动定位改走串行后台落盘队列（退出/显式保存时同步等待落盘完成）；每日快照清理仅在新建当日备份时扫描目录；`AppState.Normalize()` 改用 `HashSet` 消除 $O(N \times M)$ 清理；`SaveAndRefresh` 与 `ApplyVisualSettings` 增加外观脏检查并缓存冻结 `ReminderTextBrush`；托盘提示文本增加 63 字符安全截断。
+- **包体积大幅瘦身与独立仓清理**：限定卫星语言资源为 `zh-Hans`（裁去 12 个无用语言包）、启用单文件压缩与非调试裁剪开关并剔除 `createdump.exe`，原生发布包体积由约 204 MB（476 文件）大幅缩减为单文件；旧 Python/Tk 源码归档至 `legacy/`，清理独立仓悬空父路径引用。
 
 ## 2.23.1 检查与修复（2026-11-19，源码未替换启动程序）
 
@@ -152,6 +154,4 @@ dotnet .\bin\Release\net10.0-windows\DeskTodoWidget.dll --self-test --test-repor
 
 ## 设计依据
 
-采用按需显示详情、减少小窗导航占用、明确焦点与操作反馈的原则，参考 2026 年检索时的 Microsoft 官方 [导航控件](https://learn.microsoft.com/en-us/windows/apps/design/controls/navigationview) 与 [通知设计](https://learn.microsoft.com/en-us/windows/apps/design/shell/tiles-and-notifications/toast-ux-guidance)。项目继续使用 WPF，没有引入联网服务。
-
-当前名称约定见 [HS 更名说明](../docs/hs-naming-2026-11-12.md)。旧文件路径及数据标识保留兼容。
+采用按需显示详情、减少小窗导航占用、明确焦点与操作反馈的原则，参考 Microsoft 官方 [导航控件](https://learn.microsoft.com/en-us/windows/apps/design/controls/navigationview) 与 [通知设计](https://learn.microsoft.com/en-us/windows/apps/design/shell/tiles-and-notifications/toast-ux-guidance)。项目继续使用 WPF，没有引入联网服务。

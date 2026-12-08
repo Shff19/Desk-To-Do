@@ -7,13 +7,15 @@ namespace DeskTodoWidget.Services;
 
 public sealed partial class AppRuntime
 {
-    private Action? _undoAction;
+    private const int MaxUndoSteps = 10;
+    private readonly List<(Action Undo, string Label, Guid? CompletionTaskId, DateTime CompletionVersion)> _undoStack = [];
     private readonly Dictionary<Guid, TaskDetailsWindow> _detailWindows = [];
     private readonly Dictionary<Guid, JobDetailsWindow> _jobDetailWindows = [];
     private ReminderCenterWindow? _reminderCenter;
     private QuickCaptureHotkey? _quickCaptureHotkey;
-    public bool CanUndo => _undoAction is not null || CanUndoCompletion;
-    public string UndoLabel { get; private set; } = "撤销";
+    public bool CanUndo => _undoStack.Count > 0;
+    public int UndoDepth => _undoStack.Count;
+    public string UndoLabel => _undoStack.Count > 0 ? _undoStack[^1].Label : "撤销";
     public bool ShouldFloatOnTop => State.Settings.WidgetAlwaysOnTop && !HasManagementSurface;
     private bool HasManagementSurface => ManagementWindow is { IsVisible: true, WindowState: not WindowState.Minimized }
         || _detailWindows.Values.Any(w => w.IsVisible && w.WindowState != WindowState.Minimized)
@@ -51,21 +53,51 @@ public sealed partial class AppRuntime
         if (ThemedMessageBox.Show($"永久删除“{task.Title}”？可从本地备份恢复。", "永久删除", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         RecordActivity(task, "永久删除");
         State.Tasks.Remove(task); State.InlineDrafts.Remove(task.Id);
-        _undoAction = null;
+        _undoStack.RemoveAll(entry => entry.CompletionTaskId == task.Id);
         if (_detailWindows.TryGetValue(task.Id, out var window)) window.Close();
         SaveAndRefresh();
     }
 
+    private void PushUndo(Action action, string label, Guid? completionTaskId = null, DateTime completionVersion = default)
+    {
+        if (_undoStack.Count >= MaxUndoSteps)
+        {
+            _undoStack.RemoveAt(0);
+        }
+        _undoStack.Add((action, label, completionTaskId, completionVersion));
+    }
+
     private void SetUndo(Action action, string label)
     {
-        _undoCompletionId = null;
-        _undoAction = action; UndoLabel = label;
+        PushUndo(action, label);
         Notice = label + " · 可撤销";
     }
     public void UndoLastAction()
     {
-        if (_undoAction is not { } action) { UndoCompletion(); return; }
-        _undoAction = null; action(); SaveAndRefresh(); RefreshDesktopNotes(); Announce("已撤销上一次操作。");
+        if (_undoStack.Count == 0)
+        {
+            return;
+        }
+
+        var entry = _undoStack[^1];
+        _undoStack.RemoveAt(_undoStack.Count - 1);
+        if (entry.CompletionTaskId is { } taskId)
+        {
+            var task = State.Tasks.FirstOrDefault(t => t.Id == taskId && !t.IsDeleted && t.IsCompleted && t.UpdatedAt == entry.CompletionVersion && t.BeforeCompletion is not null);
+            if (task is null)
+            {
+                Announce("事项已被修改，无法撤销该次完成。");
+                return;
+            }
+            ToggleTaskCompleted(task, false);
+            Announce("已恢复完成前的状态和进度。");
+            return;
+        }
+
+        entry.Undo();
+        SaveAndRefresh();
+        RefreshDesktopNotes();
+        Announce("已撤销：" + entry.Label);
     }
 
     public void AddChecklistItem(TodoTask task, string title)
@@ -245,8 +277,27 @@ public sealed partial class AppRuntime
     private void RegisterQuickCaptureHotkey()
     {
         if (WidgetWindow is null || !_enableSystemIntegration) return;
-        _quickCaptureHotkey = new(new WindowInteropHelper(WidgetWindow).Handle, () => WidgetWindow.ShowQuickCapture());
-        if (!_quickCaptureHotkey.Registered) Announce("Ctrl+Alt+N 已被其他程序占用，仍可点击 ＋ 新建待办。");
+        _quickCaptureHotkey?.Dispose();
+        _quickCaptureHotkey = null;
+        var spec = State.Settings.QuickCaptureHotkey;
+        if (string.Equals(spec, "None", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        var handle = new WindowInteropHelper(WidgetWindow).Handle;
+        if (handle == IntPtr.Zero) return;
+        _quickCaptureHotkey = new(handle, () => WidgetWindow.ShowQuickCapture(), spec);
+        if (!_quickCaptureHotkey.Registered && !string.IsNullOrEmpty(_quickCaptureHotkey.DisplayName))
+        {
+            Announce($"{_quickCaptureHotkey.DisplayName} 已被其他程序占用，可在设置中更换快捷键或点击 ＋ 新建待办。");
+        }
+    }
+
+    public void ApplyQuickCaptureHotkey(string spec)
+    {
+        State.Settings.QuickCaptureHotkey = string.IsNullOrWhiteSpace(spec) ? "Ctrl+Alt+N" : spec.Trim();
+        RegisterQuickCaptureHotkey();
+        SaveAndRefresh();
     }
     private void DisposeWorkspaceTools()
     {

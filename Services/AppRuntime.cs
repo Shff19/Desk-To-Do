@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using DeskTodoWidget.Models;
@@ -35,6 +36,10 @@ public sealed partial class AppRuntime : IDisposable
     private Forms.ContextMenuStrip? _trayMenu;
     private Drawing.Icon? _trayAppIcon;
     private string _trayAppearanceKey = string.Empty;
+    private string _appliedResourceKey = string.Empty;
+    private System.Windows.Media.Color? _cachedReminderHighlightColor;
+    private readonly object _backgroundSaveGate = new();
+    private Task _backgroundSaveTask = Task.CompletedTask;
     private bool _isExiting;
     private bool _stateLoaded;
     private readonly ReminderPlayback _reminderPlayback = new();
@@ -224,7 +229,7 @@ public sealed partial class AppRuntime : IDisposable
         task.UpdatedAt = DateTime.Now;
         CommitTaskChange(task, !completed, completed ? "完成" : "重新打开");
         if (completed) TrackCompletion(task);
-        else { _undoCompletionId=null; Notice="已重新打开："+task.Title;NoticeTaskId=task.Id; }
+        else { Notice = "已重新打开：" + task.Title; NoticeTaskId = task.Id; }
         SaveAndRefresh();
     }
 
@@ -235,14 +240,14 @@ public sealed partial class AppRuntime : IDisposable
             return;
         }
 
-        var parsed = QuickCaptureParser.Parse(title, dueDate, DateTime.Today);
+        var parsed = QuickCaptureParser.ParseFull(title, dueDate, project, DateTime.Today);
         var task = new TodoTask
         {
             Title = parsed.Title,
-            Project = project.Trim(),
+            Project = parsed.Project,
             DueDate = parsed.DueDate,
             ReminderAt = parsed.ReminderAt,
-            Priority = TodoPriority.Normal,
+            Priority = parsed.Priority,
             Status = TodoStatus.NotStarted,
             ShowOnWidget = true
         };
@@ -591,24 +596,99 @@ public sealed partial class AppRuntime : IDisposable
     {
         UpdateReminderHighlights();
         PersistState();
-        WidgetThemeCatalog.ApplyApplicationResources(
-            State.Settings.WidgetTheme,
-            State.Settings.WidgetTextColor,
-            State.Settings.WidgetCustomTextColor);
-        TypographySettings.Apply(State.Settings);
+        ApplyResourcesIfChanged();
         RefreshTrayAppearance();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public void PersistWidgetPosition(double left, double top)
+    internal void ApplyResourcesIfChanged(bool force = false)
+    {
+        var s = State.Settings;
+        var key = $"{s.WidgetTheme}|{s.WidgetTextColor}|{s.WidgetCustomTextColor}|{s.MenuTextColor}|{s.MenuFontFamily}|{s.MenuFontSize}|{s.MenuBold}|{s.MenuItalic}|{s.TaskFontFamily}|{s.TaskFontSize}|{s.TaskBold}|{s.TaskItalic}";
+        if (!force && string.Equals(_appliedResourceKey, key, StringComparison.Ordinal))
+        {
+            return;
+        }
+        WidgetThemeCatalog.ApplyApplicationResources(s.WidgetTheme, s.WidgetTextColor, s.WidgetCustomTextColor);
+        TypographySettings.Apply(s);
+        _appliedResourceKey = key;
+    }
+
+    public void PersistWidgetPosition(double left, double top, bool background = false)
     {
         State.Settings.WidgetLeft = left;
         State.Settings.WidgetTop = top;
-        PersistState();
+        if (background) PersistStateBackground();
+        else PersistState();
+    }
+
+    public void PersistStateBackground()
+    {
+        if (_isExiting)
+        {
+            PersistState();
+            return;
+        }
+        State.Normalize();
+        byte[] snapshot;
+        try
+        {
+            snapshot = _store.SerializeSnapshot(State);
+        }
+        catch (Exception)
+        {
+            PersistState();
+            return;
+        }
+        lock (_backgroundSaveGate)
+        {
+            _backgroundSaveTask = _backgroundSaveTask.ContinueWith(_ =>
+            {
+                try
+                {
+                    _store.SaveSnapshot(snapshot);
+                    if (LastSaveError is not null)
+                    {
+                        RunOnUi(() =>
+                        {
+                            LastSaveError = null;
+                            _saveRetryTimer.Stop();
+                            SaveStatusChanged?.Invoke(this, EventArgs.Empty);
+                        });
+                    }
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    RunOnUi(() =>
+                    {
+                        var previousError = LastSaveError;
+                        LastSaveError = exception.Message;
+                        if (!_isExiting)
+                        {
+                            _saveRetryTimer.Start();
+                            if (previousError is null)
+                            {
+                                Notify("修改尚未保存", "写入本地数据失败。修改仍在内存中，程序将每 15 秒重试，请勿强制退出。");
+                            }
+                        }
+                        if (previousError != LastSaveError) SaveStatusChanged?.Invoke(this, EventArgs.Empty);
+                    });
+                }
+            }, TaskScheduler.Default);
+        }
+    }
+
+    private void WaitForBackgroundSave()
+    {
+        Task pending;
+        lock (_backgroundSaveGate) pending = _backgroundSaveTask;
+        try { pending.GetAwaiter().GetResult(); }
+        catch { }
     }
 
     public bool PersistState()
     {
+        WaitForBackgroundSave();
         var previousError = LastSaveError;
         try
         {
@@ -855,7 +935,8 @@ public sealed partial class AppRuntime : IDisposable
         }
 
         var settings = State.Settings;
-        _trayIcon.Text = $"桌面待办 · {State.Tasks.Count(t => !t.IsDeleted && !t.IsCompleted)} 项未完成";
+        var trayText = $"桌面待办 · {State.Tasks.Count(t => !t.IsDeleted && !t.IsCompleted)} 项未完成";
+        _trayIcon.Text = trayText.Length <= 63 ? trayText : trayText[..63];
         var appearanceKey = $"{settings.WidgetTheme}|{settings.WidgetTextColor}|{settings.WidgetCustomTextColor}|{settings.MenuTextColor}|{settings.MenuFontFamily}|{settings.MenuFontSize}|{settings.MenuBold}|{settings.MenuItalic}";
         if (!force && string.Equals(_trayAppearanceKey, appearanceKey, StringComparison.Ordinal))
         {
@@ -924,10 +1005,17 @@ public sealed partial class AppRuntime : IDisposable
 
     private void UpdateReminderHighlights()
     {
-        var options=State.Settings.Reminders;
-        var color=WidgetThemeCatalog.TryNormalizeTextColor(options.HighlightColor,out _,out var parsed)?parsed:System.Windows.Media.Color.FromRgb(165,31,61);
-        Application.Current.Resources["ReminderTextBrush"]=new System.Windows.Media.SolidColorBrush(color);
-        foreach(var task in State.Tasks)task.IsReminderHighlighted=options.Highlight&&ReminderSchedule.IsDue(task,options,DateTime.Now);
+        var options = State.Settings.Reminders;
+        var color = WidgetThemeCatalog.TryNormalizeTextColor(options.HighlightColor, out _, out var parsed) ? parsed : System.Windows.Media.Color.FromRgb(165, 31, 61);
+        if (_cachedReminderHighlightColor != color || !Application.Current.Resources.Contains("ReminderTextBrush"))
+        {
+            var brush = new System.Windows.Media.SolidColorBrush(color);
+            brush.Freeze();
+            Application.Current.Resources["ReminderTextBrush"] = brush;
+            _cachedReminderHighlightColor = color;
+        }
+        var now = DateTime.Now;
+        foreach (var task in State.Tasks) task.IsReminderHighlighted = options.Highlight && ReminderSchedule.IsDue(task, options, now);
     }
 
     public void StopReminder() => _reminderPlayback.Stop();
@@ -994,10 +1082,7 @@ public sealed partial class AppRuntime : IDisposable
 
         RunOnUi(() =>
         {
-            WidgetThemeCatalog.ApplyApplicationResources(
-                State.Settings.WidgetTheme,
-                State.Settings.WidgetTextColor,
-                State.Settings.WidgetCustomTextColor);
+            ApplyResourcesIfChanged(force: true);
             RefreshTrayAppearance(force: true);
             StateChanged?.Invoke(this, EventArgs.Empty);
         });

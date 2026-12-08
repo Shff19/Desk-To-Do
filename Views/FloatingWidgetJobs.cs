@@ -57,10 +57,25 @@ public partial class FloatingWidgetWindow
 
     private void ApplyPersonalSlotVisibility(int cleanJobCount, int unconfirmedDue = 0)
     {
-        var morning = !CalendarEnabled && (_runtime.State.Jobs.Count > 0 || unconfirmedDue > 0);
+        var workspaceMode = _runtime.State.Settings.WorkspaceMode;
+        if (!CalendarEnabled && string.Equals(workspaceMode, "personal", StringComparison.OrdinalIgnoreCase))
+        {
+            IntakeSlot.Visibility = Visibility.Collapsed;
+            ExceptionStrip.Visibility = Visibility.Collapsed;
+            PersonalSlotButton.Visibility = Visibility.Collapsed;
+            InWindowJobsButton.Visibility = Visibility.Collapsed;
+            InWindowJobList.Visibility = Visibility.Collapsed;
+            TaskPanel.Visibility = Visibility.Visible;
+            FilterExpander.Visibility = Visibility.Visible;
+            WidgetSummaryCard.Visibility = _runtime.State.Settings.WidgetSummaryVisible ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
+
+        var hasJobs = _runtime.State.Jobs.Count > 0 || unconfirmedDue > 0;
+        var morning = !CalendarEnabled && (hasJobs || string.Equals(workspaceMode, "jobs", StringComparison.OrdinalIgnoreCase));
         var showTodos = CalendarEnabled || !morning || _personalOpen;
         IntakeSlot.Visibility = CalendarEnabled ? Visibility.Collapsed : Visibility.Visible;
-        ExceptionStrip.Visibility = !CalendarEnabled && (_runtime.State.Jobs.Count > 0 || unconfirmedDue > 0) ? Visibility.Visible : Visibility.Collapsed;
+        ExceptionStrip.Visibility = !CalendarEnabled && hasJobs ? Visibility.Visible : Visibility.Collapsed;
         PersonalSlotButton.Visibility = morning ? Visibility.Visible : Visibility.Collapsed;
         InWindowJobsButton.Visibility = morning && cleanJobCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         InWindowJobList.Visibility = morning && cleanJobCount > 0 && _inWindowJobsOpen ? Visibility.Visible : Visibility.Collapsed;

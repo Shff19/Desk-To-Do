@@ -169,7 +169,7 @@ public partial class FloatingWidgetWindow
 
     private void MoreTasks_Click(object sender, RoutedEventArgs e)
     {
-        if (!CalendarEnabled) { _runtime.ShowManagementWindow(); return; }
+        if (!CalendarEnabled) { _listVisibleLimit += 12; RefreshTasks(); return; }
         _calendarVisibleLimit += 50; RefreshTasks();
     }
 }

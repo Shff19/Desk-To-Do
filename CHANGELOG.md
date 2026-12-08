@@ -1,5 +1,16 @@
 # 桌面待办助手 · 修改历史
 
+## 2026-12-08 · 2.24.0 · 独立仓整理、体验升级、性能微调与包体积瘦身
+
+- **独立仓清理与旧版归档**：将历史 Python/Tk 源码（`DeskTodoPortable.py`、`build-portable.ps1`、`release-spec/`）归档至 `legacy/`，清理 `README.md` / `AGENTS.md` 中的父仓库悬空相对路径。
+- **体验升级（`Models/AppState.cs`、`Services/QuickCaptureHotkey.cs`、`Services/QuickCaptureParser.cs`、`Services/WorkspaceRuntime.cs`、`Views/FloatingWidget*.cs`）**：
+  - 设置新增「悬浮窗工作模式」（自动 / 仅个人待办 / 作业台优先），纯待办用户可隐藏作业进件槽；
+  - 设置支持切换全局快记快捷键（`Ctrl+Alt+N` / `Ctrl+Shift+N` / `Alt+Shift+N` / `Ctrl+Alt+T` / 禁用）并即时重注册；
+  - 快记新增尾缀 `#项目名` 与 `!紧急`/`!高`/`!低` 优先级标签解析；
+  - 撤销升级为最多 10 步的会话内撤销栈；悬浮窗列表支持按需「继续显示」展开超过 12 项。
+- **性能与细节加固（`Services/AppDataStore.cs`、`Services/AppRuntime.cs`、`Models/AppState.cs`、`Views/FloatingWidgetWindow.xaml.cs`）**：窗口拖动位置改走串行后台落盘队列（显式保存/退出时同步等待完成）；每日快照清理仅在新建当日备份时扫描目录；`AppState.Normalize()` 改用 `HashSet` 消除嵌套扫描；`SaveAndRefresh` / `ApplyVisualSettings` 增加外观脏检查并缓存冻结 `ReminderTextBrush`；托盘 `NotifyIcon.Text` 增加 63 字符安全截断。
+- **发布包体积优化（`DeskTodoWidget.csproj`、`build-native.ps1`）**：限定卫星语言资源为 `zh-Hans`，原生与便携构建统一启用单文件压缩与非调试裁剪开关并剔除 `createdump.exe`（`release/native` 由 204.1 MB / 476 文件降至 72.6 MB / 2 文件，`release/portable` 由 81.6 MB 降至 72.6 MB）；新增 `-FrameworkDependent` 开关支持约 24.0 MB 轻量发布（`release/native-lite`）。
+
 ## 2026-11-27 · 2.23.1 · 代码审计修复（损坏格式保护、备份精确匹配、多行 CSV 与作业窗口一致性）
 
 - **损坏字段类型拒绝对照（`JobKernel/JobSchema.cs`、`Services/AppDataStore.cs`）**：对非数组的 `jobs`/`events`/`intake` 或非对象的 `personal` 显式抛出 `JsonException` 触发 `.unreadable` 备份；备份轮换仅清理 `yyyyMMdd` 合法日期快照，不再误删手工文件。
