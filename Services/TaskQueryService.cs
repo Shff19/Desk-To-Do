@@ -14,6 +14,8 @@ public static class TaskQueryService
         if (widget) query = query.Where(t => !t.IsCompleted && t.ShowOnWidget);
         return view switch
         {
+            "inbox" => query.Where(t => !t.IsCompleted && t.NeedsTriage),
+            "myday" => query.Where(t => !t.IsCompleted && t.Plan?.Date == today.Date),
             "today" => query.Where(t => IsToday(t, today)),
             "week" or "upcoming" => query.Where(t => !t.IsCompleted && t.DueDate?.Date <= today.Date.AddDays(6)),
             "overdue" => query.Where(t => !t.IsCompleted && t.DueDate?.Date < today.Date),
@@ -26,6 +28,7 @@ public static class TaskQueryService
 
     public static IOrderedEnumerable<TodoTask> Sort(IEnumerable<TodoTask> tasks, string sort) => sort switch
     {
+        "plan" => tasks.OrderBy(t => t.Plan?.Order ?? int.MaxValue).ThenBy(t => t.CreatedAt).ThenBy(t => t.Id),
         "priority" => tasks.OrderByDescending(t => t.Priority).ThenBy(t => t.DueDate ?? DateTime.MaxValue),
         "due" => tasks.OrderBy(t => t.DueDate ?? DateTime.MaxValue).ThenByDescending(t => t.Priority),
         "progress" => tasks.OrderByDescending(t => t.Progress).ThenBy(t => t.DueDate ?? DateTime.MaxValue),
@@ -34,6 +37,13 @@ public static class TaskQueryService
         _ => tasks.OrderBy(t => t.IsOverdue ? 0 : t.IsDueToday ? 1 : 2).ThenByDescending(t => t.Priority)
             .ThenBy(t => t.DueDate ?? DateTime.MaxValue).ThenByDescending(t => t.UpdatedAt)
     };
+
+    public static bool IsDaySuggestion(TodoTask task, DateTime day)
+    {
+        if (task.IsDeleted || task.IsCompleted || task.Plan?.Date >= day.Date) return false;
+        return task.Plan is not null || task.StartDate?.Date <= day.Date || task.Status == TodoStatus.InProgress
+            || task.ReminderAt?.Date == day.Date || (task.DueDate?.Date - day.Date)?.TotalDays <= 6;
+    }
 
     public static bool MatchesProject(TodoTask task, string? project)
         => string.IsNullOrWhiteSpace(project)

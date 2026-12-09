@@ -163,6 +163,8 @@ public sealed partial class AppRuntime
             return;
         }
         var next = task.Clone(); next.Id = Guid.NewGuid(); next.NextOccurrenceId = null;
+        next.Plan = null;
+        next.NeedsTriage = false;
         next.Status = TodoStatus.NotStarted; next.CompletedAt = null; next.BeforeCompletion = null;
         next.Progress = 0; next.StepCurrent = 0; next.ReminderSent = false;
         // DeletedAt is inert today (every completion path guards IsDeleted) but clearing it keeps
@@ -286,7 +288,7 @@ public sealed partial class AppRuntime
         }
         var handle = new WindowInteropHelper(WidgetWindow).Handle;
         if (handle == IntPtr.Zero) return;
-        _quickCaptureHotkey = new(handle, () => WidgetWindow.ShowQuickCapture(), spec);
+        _quickCaptureHotkey = new(handle, WidgetWindow.ShowQuickCaptureFromHotkey, spec);
         if (!_quickCaptureHotkey.Registered && !string.IsNullOrEmpty(_quickCaptureHotkey.DisplayName))
         {
             Announce($"{_quickCaptureHotkey.DisplayName} 已被其他程序占用，可在设置中更换快捷键或点击 ＋ 新建待办。");

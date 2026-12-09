@@ -52,6 +52,7 @@ public partial class TaskEditorWindow : Window
         TotalStepBox.TextChanged += (_, _) => ProgressSlider.IsEnabled = int.TryParse(TotalStepBox.Text, out var count) && count == 0;
         ShowOnWidgetCheckBox.IsChecked = _workingCopy.ShowOnWidget;
         NotesBox.Text = _workingCopy.Notes;
+        SourceBox.Text = _workingCopy.SourceTarget ?? "";
         StatusBox.SelectionChanged += (_, _) =>
             _completionRequested = GetEnumValue<TodoStatus>(StatusBox, TodoStatus.NotStarted) == TodoStatus.Completed;
         TitleBox.Focus();
@@ -61,6 +62,13 @@ public partial class TaskEditorWindow : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
+        string? source = null;
+        if (!string.IsNullOrWhiteSpace(SourceBox.Text) && !ShortcutTarget.TryCaptureSource(SourceBox.Text, out source))
+        {
+            ThemedMessageBox.Show(this, "来源需为本机完整路径或 http/https 网页地址。", "待办详情");
+            SourceBox.Focus();
+            return;
+        }
         foreach (var picker in new[] { StartDatePicker, DueDatePicker, ReminderDatePicker })
         {
             if (!string.IsNullOrWhiteSpace(picker.Text) && !DateTime.TryParse(picker.Text, CultureInfo.CurrentCulture, DateTimeStyles.None, out _))
@@ -108,6 +116,7 @@ public partial class TaskEditorWindow : Window
         _workingCopy.Priority = GetEnumValue<TodoPriority>(PriorityBox, TodoPriority.Normal);
         _workingCopy.ShowOnWidget = ShowOnWidgetCheckBox.IsChecked == true;
         _workingCopy.Notes = NotesBox.Text.Trim();
+        _workingCopy.SourceTarget = source;
         _workingCopy.UpdatedAt = DateTime.Now;
         Result = _workingCopy;
         DialogResult = true;

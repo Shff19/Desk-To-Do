@@ -235,12 +235,11 @@ public sealed partial class AppRuntime : IDisposable
 
     public void AddQuickTask(string title, DateTime? dueDate, string project)
     {
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            return;
-        }
+        if (!string.IsNullOrWhiteSpace(title)) AddQuickTask(QuickCaptureParser.Analyze(title, dueDate, project, DateTime.Today), null);
+    }
 
-        var parsed = QuickCaptureParser.ParseFull(title, dueDate, project, DateTime.Today);
+    internal TodoTask AddQuickTask(QuickCaptureResult parsed, string? sourceTarget)
+    {
         var task = new TodoTask
         {
             Title = parsed.Title,
@@ -248,12 +247,15 @@ public sealed partial class AppRuntime : IDisposable
             DueDate = parsed.DueDate,
             ReminderAt = parsed.ReminderAt,
             Priority = parsed.Priority,
+            NeedsTriage = parsed.Fields == QuickField.None,
+            SourceTarget = sourceTarget,
             Status = TodoStatus.NotStarted,
             ShowOnWidget = true
         };
         State.Tasks.Add(task);
         RecordActivity(task, "快速创建");
         SaveAndRefresh();
+        return task;
     }
 
     public void AdjustTaskStep(TodoTask task, int offset)

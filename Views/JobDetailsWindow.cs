@@ -24,6 +24,7 @@ public sealed class JobDetailsWindow : Window
     public JobDetailsWindow(AppRuntime runtime, Job job)
     {
         ThemedWindows.Prepare(this);
+        WorkspaceSearchWindow.Bind(this, runtime);
         _runtime = runtime;
         _job = job;
         Title = "作业单详情与只追加事件";

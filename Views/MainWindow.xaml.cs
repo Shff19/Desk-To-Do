@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     {
         _runtime = runtime;
         InitializeComponent();
+        WorkspaceSearchWindow.Bind(this, runtime);
         InitializeJobWorkbench();
         ThemedWindows.Prepare(this);
         Loaded += (_, _) => { DesktopLayout.FitDialog(this); RefreshAll(); };
@@ -150,7 +151,7 @@ public partial class MainWindow : Window
                                         || Contains(task.Notes, search));
         }
 
-        var tasks = TaskQueryService.Sort(query, _runtime.State.Settings.TaskSort).ToList();
+        var tasks = TaskQueryService.Sort(query, _currentView == "myday" ? "plan" : _runtime.State.Settings.TaskSort).ToList();
 
         TaskGrid.ItemsSource = tasks;
         TaskGrid.SelectedItem = selectedId.HasValue
@@ -162,6 +163,8 @@ public partial class MainWindow : Window
         (ViewTitleText.Text, ViewSubtitleText.Text) = _currentView switch
         {
             "today" => ("今天", "到期、逾期、今日开始或今日提醒的事项"),
+            "myday" => ("我的今天", "按手选顺序显示；在详情中安排、移出或调整先后"),
+            "inbox" => ("个人待整理", "打开详情安排工作，或标记已整理并保留在全部待办"),
             "upcoming" => ("未来 7 天", "今天起 7 天内到期，含尚未完成的逾期事项"),
             "recycle" => ("回收站", "可以恢复；仅永久删除才移除记录"),
             "completed" => ("已完成", "回顾已经完成的工作"),
@@ -206,6 +209,8 @@ public partial class MainWindow : Window
     private void RefreshViewNavigation()
     {
         SetViewButtonState(TodayViewButton, _currentView == "today");
+        SetViewButtonState(MyDayViewButton, _currentView == "myday");
+        SetViewButtonState(InboxViewButton, _currentView == "inbox");
         SetViewButtonState(UpcomingViewButton, _currentView == "upcoming");
         SetViewButtonState(AllViewButton, _currentView == "all");
         SetViewButtonState(CompletedViewButton, _currentView == "completed");
@@ -349,6 +354,7 @@ public partial class MainWindow : Window
         }
     }
     private void ToggleWidget_Click(object sender, RoutedEventArgs e) => _runtime.ToggleWidget();
+    private void WorkspaceSearch_Click(object sender, RoutedEventArgs e) => _runtime.ShowWorkspaceSearch(this);
     private void Appearance_Click(object sender, RoutedEventArgs e) => _runtime.OpenAppearanceSettings();
     private void Backup_Click(object sender, RoutedEventArgs e) => _runtime.ShowDataTools();
     private void OpenData_Click(object sender, RoutedEventArgs e) => _runtime.OpenDataFolder();

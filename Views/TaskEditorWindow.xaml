@@ -102,6 +102,8 @@
                     </Grid>
 
                     <CheckBox x:Name="ShowOnWidgetCheckBox" Content="在桌面悬浮窗中显示此待办" FontFamily="Microsoft YaHei UI" Foreground="{DynamicResource TextBrush}" Margin="0,16,0,0" />
+                    <TextBlock Text="来源路径或网页（可选）" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,17,0,0" />
+                    <TextBox x:Name="SourceBox" Margin="0,7,0,0" AutomationProperties.Name="来源路径或网页" />
 
                     <TextBlock Text="备注" FontFamily="Microsoft YaHei UI" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,17,0,0" />
                     <TextBox x:Name="NotesBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="106" Margin="0,7,0,0" />

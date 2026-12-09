@@ -228,6 +228,8 @@ public partial class MainWindow
             };
             sub.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush");
             stack.Children.Add(sub);
+            if (!pending && item.Excerpt.Length > 0)
+                stack.Children.Add(new TextBlock { Text = "摘录：" + item.Excerpt, TextWrapping = TextWrapping.Wrap });
 
             var actions = new WrapPanel();
             if (pending)
@@ -244,6 +246,12 @@ public partial class MainWindow
                         _runtime.ConfirmIntake(item.Id, dialog.Result);
                 };
                 actions.Children.Add(editBtn);
+            }
+            else
+            {
+                var correct = new Button { Content = "修正并重新解析…", Margin = new Thickness(0, 0, 6, 0) };
+                correct.Click += (_, _) => _runtime.CorrectIntake(this, item);
+                actions.Children.Add(correct);
             }
 
             var rejectBtn = new Button { Content = "驳回", Padding = new Thickness(10, 5, 10, 5), Style = (Style)FindResource("GhostButton") };

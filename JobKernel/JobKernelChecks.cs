@@ -12,10 +12,30 @@ public static class JobKernelChecks
         CheckMigration();
         CheckParser(directory);
         CheckWorkflow(directory);
+        CheckIntakeCorrection();
         CheckStrip();
         CheckActions(directory);
         CheckV223LifecycleUpgrades(directory);
         CheckDemoFixture();
+    }
+
+    static void CheckIntakeCorrection()
+    {
+        var inbox = new List<IntakeItem>();
+        var now = new DateTime(2026, 12, 9);
+        var failed = JobWorkflow.IngestText(inbox, "一段原文", "邮件.csv", now).Single();
+        Check(!JobWorkflow.TryCorrectIntake(inbox, failed.Id, "仍无字段", out _) && inbox.Count == 1
+            && failed.Disposition == IntakeDisposition.Unrecognized && failed.Excerpt == "一段原文", "Failed correction must preserve the original.");
+        Check(JobWorkflow.TryCorrectIntake(inbox, failed.Id, "客户: 甲\n---\n客户: 乙", out _)
+            && inbox.Count == 2 && inbox[0] == failed && failed.Draft?.Client == "甲" && inbox[1].Draft?.Client == "乙"
+            && inbox.All(i => i.Disposition == IntakeDisposition.PendingConfirmation && i.Origin == "邮件.csv" && i.ReceivedAt == now),
+            "Corrected text must retain identity/provenance, support multiple tickets and await confirmation.");
+        Check(!JobWorkflow.TryCorrectIntake(inbox, failed.Id, "客户: 重复", out _) && inbox.Count == 2, "Retry must not duplicate intake.");
+        var jobs = new List<Job>();
+        var events = new List<JobEvent>();
+        JobWorkflow.Confirm(jobs, events, inbox, failed.Id, now);
+        Check(jobs.Count == 1 && events.Single().Kind == JobEventKind.Confirmed && !JobPhase.IsLanded(events, jobs[0].Id),
+            "Only confirmation creates a job; correction does not land it.");
     }
 
     static void CheckDemoFixture()

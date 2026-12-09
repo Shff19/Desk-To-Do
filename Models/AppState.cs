@@ -91,6 +91,8 @@ public sealed class AppState
         Settings.Reminders ??= new(); Settings.Reminders.Normalize();
         QuickDraft ??= new(); InlineDrafts ??= [];
         QuickDraft.Title ??= ""; QuickDraft.Project ??= ""; QuickDraft.DateText ??= "";
+        QuickDraft.SourceTarget ??= "";
+        if (QuickDraft.RelativeDays is not (null or 0 or 1)) QuickDraft.RelativeDays = null;
         foreach (var id in InlineDrafts.Keys.Where(id => !taskIds.Contains(id) || InlineDrafts[id] is null).ToArray()) InlineDrafts.Remove(id);
         foreach (var draft in InlineDrafts.Values)
         {

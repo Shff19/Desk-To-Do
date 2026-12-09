@@ -28,6 +28,7 @@ public partial class StickyNoteWindow : Window
         };
 
         InitializeComponent();
+        WorkspaceSearchWindow.Bind(this, runtime);
         BorderResize.Attach(this, FlushPendingChanges);
         _runtime.StateChanged += Runtime_StateChanged;
         RefreshFromNote();

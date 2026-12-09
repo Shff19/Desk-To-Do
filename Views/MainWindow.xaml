@@ -14,12 +14,15 @@
  </Window.Resources>
  <Grid Margin="18"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <DockPanel Margin="0,0,0,14"><WrapPanel DockPanel.Dock="Right"><Button Click="Calendar_Click" Style="{StaticResource GhostButton}" Margin="0,0,6,0">日历</Button><Button Click="Export_Click" Style="{StaticResource GhostButton}" Margin="0,0,6,0">导出</Button><Button Click="Appearance_Click" Style="{StaticResource GhostButton}">外观</Button><Button Click="ToggleWidget_Click" Style="{StaticResource GhostButton}" Margin="6,0">悬浮窗</Button><Button Click="AddTask_Click">＋ 新建待办</Button></WrapPanel>
-   <StackPanel><TextBlock Text="待办工作台" FontSize="21" FontWeight="SemiBold"/><TextBlock Text="安排 · 完成 · 回顾" FontSize="11" Margin="0,4,0,0" Foreground="{DynamicResource MutedTextBrush}"/></StackPanel>
+    <Button DockPanel.Dock="Left" Click="WorkspaceSearch_Click" Style="{StaticResource GhostButton}" Margin="0,0,8,0" ToolTip="跨待办、子任务、作业和快捷入口查找">查找 · Ctrl+K</Button>
+    <StackPanel><TextBlock Text="待办工作台" FontSize="21" FontWeight="SemiBold"/><TextBlock Text="安排 · 完成 · 回顾" FontSize="11" Margin="0,4,0,0" Foreground="{DynamicResource MutedTextBrush}"/></StackPanel>
   </DockPanel>
   <TabControl x:Name="WorkspaceTabs" Grid.Row="1" Background="Transparent" BorderThickness="0">
    <TabItem Header="待办"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <WrapPanel>
-     <Button x:Name="TodayViewButton" Style="{StaticResource NavigationPill}" Tag="today" Click="ViewButton_Click">今天</Button>
+      <Button x:Name="TodayViewButton" Style="{StaticResource NavigationPill}" Tag="today" Click="ViewButton_Click">今天</Button>
+      <Button x:Name="MyDayViewButton" Style="{StaticResource NavigationPill}" Tag="myday" Click="ViewButton_Click">我的今天</Button>
+      <Button x:Name="InboxViewButton" Style="{StaticResource NavigationPill}" Tag="inbox" Click="ViewButton_Click">个人待整理</Button>
      <Button x:Name="UpcomingViewButton" Style="{StaticResource NavigationPill}" Tag="upcoming" Click="ViewButton_Click">未来 7 天</Button>
      <Button x:Name="AllViewButton" Style="{StaticResource NavigationPill}" Tag="all" Click="ViewButton_Click">进行中</Button>
      <Button x:Name="CompletedViewButton" Style="{StaticResource NavigationPill}" Tag="completed" Click="ViewButton_Click">已完成</Button>
