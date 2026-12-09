@@ -196,7 +196,8 @@ public partial class App : System.Windows.Application
             {
                 status = error is null ? "passed" : "failed",
                 checkedAt = DateTime.Now,
-                suites = new[] { "task-editing", "persistence-safety", "dashboard-navigation", "inline-drafts", "quick-capture", "live-opacity", "completion-undo", "persistent-drafts", "theme-icons", "due-reminder-scheduling", "trash-restore", "checklist-progress", "repeat-idempotency", "activity-history", "backup-import", "reminder-snooze", "shared-date-ranges", "shortcut-validation", "shortcut-overflow", "border-resize", "light-note-themes", "themed-confirmation", "calendar-window", "csv-ics-export", "extreme-dates", "appearance-cache", "legacy-checklist-reopen", "optional-draft-fields", "partial-repair-preservation", "readonly-calendar-navigation", "shortcut-control-reuse", "pending-reminder-import", "v3-job-lifecycle" },
+                suites = new[] { "task-editing", "persistence-safety", "dashboard-navigation", "inline-drafts", "quick-capture", "live-opacity", "completion-undo", "persistent-drafts", "theme-icons", "due-reminder-scheduling", "trash-restore", "checklist-progress", "repeat-idempotency", "activity-history", "backup-import", "reminder-snooze", "shared-date-ranges", "shortcut-validation", "shortcut-overflow", "border-resize", "light-note-themes", "themed-confirmation", "calendar-window", "csv-ics-export", "extreme-dates", "appearance-cache", "legacy-checklist-reopen", "optional-draft-fields", "partial-repair-preservation", "readonly-calendar-navigation", "shortcut-control-reuse", "pending-reminder-import", "v3-job-lifecycle",
+                    "capture-inbox-preview", "personal-day-planning", "work-time-blocks", "workspace-quick-find", "job-intake-correction" },
                 error
             }, new JsonSerializerOptions { WriteIndented = true }));
         }

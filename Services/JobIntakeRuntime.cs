@@ -56,6 +56,17 @@ public sealed partial class AppRuntime
         Announce("已确认作业单。没有交付证据或书面弃权，不会标为落地。");
     }
 
+    internal void CorrectIntake(Window owner, IntakeItem item)
+    {
+        IntakeConfirmWindow.PromptPasteText(owner, item, text =>
+        {
+            if (!JobWorkflow.TryCorrectIntake(State.Intake, item.Id, text, out var error)) return error;
+            SaveAndRefresh();
+            Announce("修正后的进件已转为待确认。");
+            return null;
+        });
+    }
+
     public void RejectIntake(Guid intakeId)
     {
         var before = State.Tasks.Count;

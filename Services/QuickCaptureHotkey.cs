@@ -13,7 +13,7 @@ internal sealed class QuickCaptureHotkey : IDisposable
 
     private readonly IntPtr _handle;
     private readonly HwndSource? _source;
-    private readonly Action _capture;
+    private readonly Action<Action?> _capture;
     public bool Registered { get; }
     public string DisplayName { get; }
 
@@ -26,7 +26,7 @@ internal sealed class QuickCaptureHotkey : IDisposable
         ("None", "禁用全局快捷键")
     ];
 
-    public QuickCaptureHotkey(IntPtr handle, Action capture, string spec = "Ctrl+Alt+N")
+    public QuickCaptureHotkey(IntPtr handle, Action<Action?> capture, string spec = "Ctrl+Alt+N")
     {
         _handle = handle;
         _capture = capture;
@@ -91,11 +91,25 @@ internal sealed class QuickCaptureHotkey : IDisposable
 
     private IntPtr Hook(IntPtr hwnd, int message, IntPtr wparam, IntPtr lparam, ref bool handled)
     {
-        if (message == 0x0312 && wparam.ToInt32() == Id) { handled = true; _capture(); }
+        if (message == 0x0312 && wparam.ToInt32() == Id)
+        {
+            handled = true;
+            var origin = GetForegroundWindow();
+            GetWindowThreadProcessId(origin, out var processId);
+            _capture(origin == _handle || processId == 0 ? null : () =>
+            {
+                // The source may have been closed, and Windows may have recycled its handle.
+                GetWindowThreadProcessId(origin, out var current);
+                if (current == processId) SetForegroundWindow(origin);
+            });
+        }
         return IntPtr.Zero;
     }
 
     public void Dispose() { if (Registered) UnregisterHotKey(_handle, Id); _source?.RemoveHook(Hook); }
     [DllImport("user32.dll", SetLastError = true)] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint key);
     [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr handle, out uint processId);
 }

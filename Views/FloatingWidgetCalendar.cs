@@ -102,12 +102,20 @@ public partial class FloatingWidgetWindow
             next.ToolTip = "下一" + CalendarLayout.Name(view); DockPanel.SetDock(next, Dock.Right); navigation.Children.Add(next);
             var today = CalendarButton("今天", () => SetCalendarMode(true, view, DateTime.Today));
             DockPanel.SetDock(today, Dock.Right); navigation.Children.Add(today);
+            if (view == CalendarView.Day)
+            {
+                back.ToolTip = "前一天；拖入待办可安排到前一天";
+                next.ToolTip = "后一天；拖入待办可安排到后一天";
+                AcceptTaskDrop(back, task => _runtime.PlanForDay(task, CalendarLayout.Move(_calendarDate, view, -1)));
+                AcceptTaskDrop(next, task => _runtime.PlanForDay(task, CalendarLayout.Move(_calendarDate, view, 1)));
+            }
         }
         var heading = new TextBlock { Text = CalendarLayout.Label(_calendarDate, view), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 0, 6, 0) };
         heading.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush"); navigation.Children.Add(heading);
         CalendarPanel.Children.Add(navigation);
 
         var tasks = CalendarTasks();
+        if (view == CalendarView.Day) AddDaySchedule(_calendarDate.Date);
         if (view is CalendarView.Week or CalendarView.Month or CalendarView.Quarter or CalendarView.Year)
         {
             var monthly = view is CalendarView.Quarter or CalendarView.Year;
@@ -119,11 +127,14 @@ public partial class FloatingWidgetWindow
                     weekday.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush"); grid.Children.Add(weekday);
                 }
             var counts = CalendarLayout.Tasks(_runtime.State.Tasks, _calendarDate, view).Where(t => TaskExport.DateOf(t).HasValue).GroupBy(t => TaskExport.DateOf(t)!.Value).ToDictionary(g => g.Key, g => g.Count());
+            var planCounts = _runtime.State.Tasks.Where(t => !t.IsCompleted && !t.IsDeleted && t.Plan is not null)
+                .GroupBy(t => t.Plan!.Date).ToDictionary(g => g.Key, g => g.Count());
             foreach (var date in CalendarLayout.Days(_calendarDate, view))
             {
                 var count = monthly ? counts.Where(kv => kv.Key.Year == date.Year && kv.Key.Month == date.Month).Sum(kv => kv.Value) : counts.GetValueOrDefault(date);
                 var label = monthly ? $"{date.Month}月" : date.Day.ToString();
                 if (!monthly && date == DateTime.Today) label += "·今";
+                if (!monthly && planCounts.TryGetValue(date, out var planCount)) label += $" · 计划{planCount}";
                 var button = CalendarButton(label + (count > 0 ? $"\n{count}项" : "\n—"), () =>
                 {
                     if (monthly) SetCalendarMode(true, CalendarView.Month, date);
@@ -131,28 +142,10 @@ public partial class FloatingWidgetWindow
                 });
                 button.Tag = date;
                 button.Padding = new Thickness(2, 6, 2, 6); button.FontSize = 11;
-                button.ToolTip = monthly ? $"查看{date:yyyy年M月}，共 {count} 项" : $"查看{date:yyyy年M月d日}，共 {count} 项。把待办拖到这里可改截止日期";
+                button.ToolTip = monthly ? $"查看{date:yyyy年M月}，共 {count} 项" : $"查看{date:yyyy年M月d日}，共 {count} 项。把待办拖到这个日期格会修改截止日";
                 if (!monthly && !(view == CalendarView.Month && date.Month != _calendarDate.Month))
                 {
-                    button.AllowDrop = true;
-                    button.DragOver += (_, drag) =>
-                    {
-                        if (!drag.Data.GetDataPresent(typeof(TodoTask)))
-                        {
-                            return;
-                        }
-
-                        drag.Effects = DragDropEffects.Move;
-                        drag.Handled = true;
-                    };
-                    button.Drop += (_, drag) =>
-                    {
-                        if (drag.Data.GetData(typeof(TodoTask)) is TodoTask dropped && button.Tag is DateTime day)
-                        {
-                            _runtime.RescheduleDueDate(dropped, day);
-                            drag.Handled = true;
-                        }
-                    };
+                    AcceptTaskDrop(button, task => _runtime.RescheduleDueDate(task, date));
                 }
                 if (!monthly && view == CalendarView.Month && date.Month != _calendarDate.Month)
                     button.Visibility = Visibility.Hidden; // Leading/trailing cells are outside this export range.
@@ -161,10 +154,29 @@ public partial class FloatingWidgetWindow
             }
             CalendarPanel.Children.Add(grid);
         }
+        if (_selectedCalendarDay is { } selected && view is CalendarView.Week or CalendarView.Month)
+            CalendarPanel.Children.Add(CalendarButton("打开所选日的工作时段", () => SetCalendarMode(true, CalendarView.Day, selected)));
         var scope = _selectedCalendarDay.HasValue ? $"{_selectedCalendarDay:M月d日}（再次点选恢复本范围）" : "本范围";
-        var dragHint = view is CalendarView.Week or CalendarView.Month ? " · 拖到日期上可改期" : "";
+        var dragHint = view is CalendarView.Week or CalendarView.Month ? " · 拖到日期格修改截止日" : "";
         var summary = new TextBlock { Text = $"{scope} {tasks.Length} 项 · {tasks.Count(t => !t.IsCompleted)} 项未完成{dragHint}", TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(2, 8, 0, 2) };
         summary.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush"); CalendarPanel.Children.Add(summary);
+    }
+
+    private static void AcceptTaskDrop(Button button, Action<TodoTask> drop)
+    {
+        button.AllowDrop = true;
+        button.DragOver += (_, e) =>
+        {
+            if (!e.Data.GetDataPresent(typeof(TodoTask))) return;
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+        };
+        button.Drop += (_, e) =>
+        {
+            if (e.Data.GetData(typeof(TodoTask)) is not TodoTask task) return;
+            e.Handled = true;
+            drop(task);
+        };
     }
 
     private void MoreTasks_Click(object sender, RoutedEventArgs e)

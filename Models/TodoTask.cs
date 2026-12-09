@@ -55,6 +55,13 @@ public sealed class TodoTask : ObservableObject, IJsonOnDeserializing, IJsonOnDe
     // cannot become the new yearly month.
     public int RepeatAnchorMonth { get; set; }
     public List<ChecklistItem> Checklist { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NeedsTriage { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DayPlan? Plan { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceTarget { get; set; }
+    [JsonIgnore] public ChecklistItem? NextStep => IsCompleted ? null : Checklist.FirstOrDefault(item => !item.Done && !string.IsNullOrWhiteSpace(item.Title));
     [JsonIgnore] public bool IsDeleted => DeletedAt.HasValue;
     public void RememberCompletionState() => BeforeCompletion = new() { Status = Status, Progress = Progress, StepCurrent = StepCurrent, StepTotal = StepTotal, CompletedChecklistIds = Checklist.Where(item => item.Done).Select(item => item.Id).ToList() };
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -302,6 +309,7 @@ public sealed class TodoTask : ObservableObject, IJsonOnDeserializing, IJsonOnDe
             Id = Id,
             CompletedAt = CompletedAt, DeletedAt = DeletedAt, Repeat = Repeat, NextOccurrenceId = NextOccurrenceId, RepeatAnchorDay = RepeatAnchorDay, RepeatAnchorMonth = RepeatAnchorMonth,
             Checklist = Checklist.Select(item => item.Clone()).ToList(),
+            NeedsTriage = NeedsTriage, Plan = Plan, SourceTarget = SourceTarget,
             BeforeCompletion = BeforeCompletion is null ? null : new CompletionSnapshot { Status=BeforeCompletion.Status, Progress=BeforeCompletion.Progress, StepCurrent=BeforeCompletion.StepCurrent, StepTotal=BeforeCompletion.StepTotal, CompletedChecklistIds = [.. BeforeCompletion.CompletedChecklistIds] },
             Title = Title,
             Project = Project,
@@ -326,6 +334,9 @@ public sealed class TodoTask : ObservableObject, IJsonOnDeserializing, IJsonOnDe
     {
         CompletedAt = other.CompletedAt; DeletedAt = other.DeletedAt; Repeat = other.Repeat; NextOccurrenceId = other.NextOccurrenceId; RepeatAnchorDay = other.RepeatAnchorDay; RepeatAnchorMonth = other.RepeatAnchorMonth;
         Checklist = other.Checklist.Select(item => item.Clone()).ToList();
+        NeedsTriage = other.NeedsTriage;
+        Plan = other.Plan;
+        SourceTarget = other.SourceTarget;
         BeforeCompletion = other.BeforeCompletion;
         Title = other.Title;
         Project = other.Project;
@@ -432,6 +443,14 @@ public sealed class TodoTask : ObservableObject, IJsonOnDeserializing, IJsonOnDe
     public void Normalize()
     {
         Checklist ??= [];
+        if (Plan is { } plan)
+        {
+            if (plan.Date.TimeOfDay != TimeSpan.Zero) plan = plan with { Date = plan.Date.Date };
+            if (plan.StartMinute is { } minute && !DayPlan.IsValidSlot(minute, plan.Minutes))
+                plan = plan with { StartMinute = null, Minutes = 30 };
+            Plan = plan;
+            NeedsTriage = false;
+        }
         if (BeforeCompletion is { } previous) previous.CompletedChecklistIds ??= [];
         if (Checklist.Any(item => item is null)) throw new JsonException("子任务中包含无效项目。");
         if (Checklist.Count > 99) throw new JsonException("子任务不能超过 99 项。");
@@ -444,6 +463,9 @@ public sealed class TodoTask : ObservableObject, IJsonOnDeserializing, IJsonOnDe
         Title = Title.Trim();
         Project = Project.Trim();
         Category = Category.Trim();
+        if (NeedsTriage && (StartDate.HasValue || DueDate.HasValue || ReminderAt.HasValue ||
+            Project.Length > 0 || Category.Length > 0 || Priority != TodoPriority.Normal))
+            NeedsTriage = false;
         Progress = Math.Clamp(Progress, 0, 100);
         StepTotal = Math.Clamp(StepTotal, 0, 99);
         StepCurrent = StepTotal == 0 ? 0 : Math.Clamp(StepCurrent, 0, StepTotal);
@@ -484,6 +506,15 @@ public sealed class TodoTask : ObservableObject, IJsonOnDeserializing, IJsonOnDe
 }
 
 public enum RepeatRule { None, Daily, Weekdays, Weekly, Monthly, Biweekly, Yearly }
+
+public sealed record DayPlan(DateTime Date, int Order, int? StartMinute = null, int Minutes = 30)
+{
+    public static bool IsValidSlot(int minute, int duration) =>
+        duration is 30 or 60 && minute >= 0 && minute % 30 == 0 && minute <= 1440 - duration;
+
+    public static string Clock(int minute) => $"{minute / 60:00}:{minute % 60:00}";
+    [JsonIgnore] public string TimeLabel => StartMinute is { } start ? $"{Clock(start)}–{Clock(start + Minutes)}" : "未分配时段";
+}
 
 public static class RepeatRules
 {

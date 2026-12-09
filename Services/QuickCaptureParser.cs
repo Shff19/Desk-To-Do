@@ -3,6 +3,9 @@ using DeskTodoWidget.Models;
 
 namespace DeskTodoWidget.Services;
 
+public sealed record QuickCaptureResult(string Title, DateTime? DueDate, DateTime? ReminderAt,
+    string Project, TodoPriority Priority, QuickField Fields);
+
 public static partial class QuickCaptureParser
 {
     [GeneratedRegex(@"^(?<next>下)?(?:周|星期)(?<day>[一二三四五六日天])")]
@@ -21,60 +24,93 @@ public static partial class QuickCaptureParser
     public static (string Title, DateTime? DueDate, DateTime? ReminderAt) Parse(string title, DateTime? dueDate, DateTime today)
     {
         var text = title.Trim();
-        if (!TrySplit(text, today, out var date, out var clock, out var rest))
+        var prefix = ReadPrefix(text, dueDate, today, QuickField.None);
+        return (text.Remove(prefix.Start, prefix.Length).Trim(), prefix.DueDate, prefix.ReminderAt);
+    }
+
+    private static (int Start, int Length, DateTime? DueDate, DateTime? ReminderAt) ReadPrefix(
+        string text, DateTime? dueDate, DateTime today, QuickField literal)
+    {
+        var useDate = !literal.HasFlag(QuickField.Deadline);
+        var trimmed = text.TrimStart();
+        var offset = text.Length - trimmed.Length;
+        if (!TrySplit(trimmed.TrimEnd(), today, out var date, out var clock, out var dateEnd, out var timeEnd))
         {
-            return (text, dueDate, null);
+            return (0, 0, useDate ? dueDate : null, null);
         }
 
-        DateTime? reminder = clock is { } time ? date.Date.Add(time) : null;
-        return (rest, date.Date, reminder);
+        DateTime? reminder = !literal.HasFlag(QuickField.Reminder) && clock is { } time ? date.Date.Add(time) : null;
+        var start = useDate ? 0 : offset + dateEnd;
+        var end = offset + (reminder.HasValue ? timeEnd : dateEnd);
+        return (start, end - start, useDate ? date.Date : null, reminder);
     }
 
     public static (string Title, DateTime? DueDate, DateTime? ReminderAt, string Project, TodoPriority Priority) ParseFull(
         string title, DateTime? dueDate, string project, DateTime today)
     {
-        var raw = title.Trim();
-        var resolvedProject = project.Trim();
-        var priority = TodoPriority.Normal;
-        var matches = MetadataTagPattern().Matches(raw);
-        if (matches.Count > 0)
-        {
-            var stripped = MetadataTagPattern().Replace(raw, " ").Trim();
-            if (!string.IsNullOrWhiteSpace(stripped))
-            {
-                foreach (Match match in matches)
-                {
-                    var token = match.Groups["tag"].Value;
-                    if (token.StartsWith('#') && token.Length > 1 && string.IsNullOrEmpty(resolvedProject))
-                    {
-                        resolvedProject = token[1..];
-                    }
-                    else if (token.Length > 1 && (token[0] == '!' || token[0] == '！'))
-                    {
-                        priority = token[1..].ToLowerInvariant() switch
-                        {
-                            "紧急" or "urgent" => TodoPriority.Urgent,
-                            "高" or "high" => TodoPriority.High,
-                            "低" or "low" => TodoPriority.Low,
-                            _ => TodoPriority.Normal
-                        };
-                    }
-                }
-                raw = stripped;
-            }
-        }
-
-        var (parsedTitle, parsedDue, parsedReminder) = Parse(raw, dueDate, today);
-        return (parsedTitle, parsedDue, parsedReminder, resolvedProject, priority);
+        var result = Analyze(title, dueDate, project, today);
+        return (result.Title, result.DueDate, result.ReminderAt, result.Project, result.Priority);
     }
 
-    private static bool TrySplit(string text, DateTime today, out DateTime date, out TimeSpan? clock, out string title)
+    public static QuickCaptureResult Analyze(string title, DateTime? dueDate, string project, DateTime today, QuickField literal = QuickField.None)
+    {
+        var raw = title.Trim();
+        var resolvedProject = literal.HasFlag(QuickField.Project) ? "" : project.Trim();
+        var priority = TodoPriority.Normal;
+        var fields = QuickField.None;
+        var matches = MetadataTagPattern().Matches(raw);
+        // Parse the same date/time prefix regardless of which tags are kept literally.
+        // Spaces retain original offsets, including when a tag precedes or splits the prefix.
+        var masked = matches.Count == 0 ? raw : MetadataTagPattern().Replace(raw, m => new string(' ', m.Length));
+        var hasTags = matches.Count > 0 && !string.IsNullOrWhiteSpace(masked);
+        var prefix = ReadPrefix(hasTags ? masked : raw, dueDate, today, literal);
+        string parsedTitle;
+        if (hasTags)
+        {
+            var remove = new bool[raw.Length];
+            Array.Fill(remove, true, prefix.Start, prefix.Length);
+            foreach (Match match in matches)
+            {
+                var token = match.Groups["tag"].Value;
+                var field = token[0] == '#' ? QuickField.Project : QuickField.Priority;
+                var accept = !literal.HasFlag(field);
+                Array.Fill(remove, accept, match.Index, match.Length);
+                if (!accept) continue;
+                if (field == QuickField.Project)
+                {
+                    if (resolvedProject.Length == 0) resolvedProject = token[1..];
+                    continue;
+                }
+                fields |= QuickField.Priority;
+                priority = token[1..].ToLowerInvariant() switch
+                {
+                    "紧急" or "urgent" => TodoPriority.Urgent,
+                    "高" or "high" => TodoPriority.High,
+                    "低" or "low" => TodoPriority.Low,
+                    _ => TodoPriority.Normal
+                };
+            }
+            parsedTitle = new string(raw.Where((_, i) => !remove[i]).ToArray()).Trim();
+        }
+        else
+        {
+            parsedTitle = raw.Remove(prefix.Start, prefix.Length).Trim();
+        }
+
+        if (prefix.DueDate.HasValue) fields |= QuickField.Deadline;
+        if (prefix.ReminderAt.HasValue) fields |= QuickField.Reminder;
+        if (resolvedProject.Length > 0) fields |= QuickField.Project;
+        return new(parsedTitle, prefix.DueDate, prefix.ReminderAt, resolvedProject, priority, fields);
+    }
+
+    private static bool TrySplit(string text, DateTime today, out DateTime date, out TimeSpan? clock,
+        out int dateEnd, out int timeEnd)
     {
         date = today.Date;
         clock = null;
-        title = string.Empty;
         var index = 0;
         var sawDate = TryTakeDate(text, today, ref index, out date);
+        dateEnd = timeEnd = index;
         SkipSpace(text, ref index);
         if (TryTakeTime(text, ref index, out var time, out var invalid))
         {
@@ -84,6 +120,7 @@ public static partial class QuickCaptureParser
             }
 
             clock = time;
+            timeEnd = index;
             SkipSpace(text, ref index);
         }
         else if (!sawDate)
@@ -91,13 +128,7 @@ public static partial class QuickCaptureParser
             return false;
         }
 
-        if (index >= text.Length)
-        {
-            return false;
-        }
-
-        title = text[index..].Trim();
-        return title.Length > 0;
+        return index < text.Length;
     }
 
     private static bool TryTakeDate(string text, DateTime today, ref int index, out DateTime date)

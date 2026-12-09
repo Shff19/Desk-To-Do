@@ -40,15 +40,25 @@ public partial class FloatingWidgetWindow
     public void DiscardEditorsForRestore()
     {
         _draftTimer.Stop(); _editingTaskId = null; _inlineTaskEditor = null; _quickOpen = false;
-        _restoringDraft = true; QuickTitleBox.Clear(); QuickProjectBox.Clear(); _restoringDraft = false;
+        _returnCaptureFocus = null;
+        _restoringDraft = true; QuickTitleBox.Clear(); QuickProjectBox.Clear(); QuickSourceBox.Clear(); _restoringDraft = false;
     }
     public void ShowQuickCapture()
     {
-        _runtime.SetWidgetVisibility(true); _quickOpen = true; _settingsOpen = false; _shortcutsOpen = false;
-        Refresh(); Activate(); QuickTitleBox.Focus();
+        _quickOpen = true;
+        _settingsOpen = _shortcutsOpen = false;
+        _runtime.SetWidgetVisibility(true);
+        Activate();
+        FocusManager.SetFocusedElement(this, QuickTitleBox);
+        // A freshly shown panel may not have a presentation source until the layout pass.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_quickOpen && IsActive) QuickTitleBox.Focus();
+        }, DispatcherPriority.Input);
     }
     public void ShowSettingsPanel()
     {
+        _returnCaptureFocus = null;
         _runtime.SetWidgetVisibility(true); _settingsOpen = true; _quickOpen = false; _shortcutsOpen = false;
         Refresh(); Activate();
     }
@@ -75,6 +85,8 @@ if(editor.ShowDialog()==true && editor.Result is not null){_runtime.State.Shortc
         RestoreQuickDraft();
         QuickTitleBox.TextChanged += (_,_) => SaveQuickDraft();
         QuickProjectBox.TextChanged += (_,_) => SaveQuickDraft();
+        QuickSourceBox.TextChanged += (_,_) => SaveQuickDraft();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) _returnCaptureFocus = null; };
         Closed += (_,_) => { _draftTimer.Stop(); _runtime.PersistState(); };
         Loaded += (_,_) => UpdateAvailableSpace();
         SizeChanged += (_,_) => UpdateAvailableSpace();
@@ -84,17 +96,27 @@ if(editor.ShowDialog()==true && editor.Result is not null){_runtime.State.Shortc
         var draft = _runtime.State.QuickDraft;
         _restoringDraft = true;
         QuickTitleBox.Text = draft.Title; QuickProjectBox.Text = draft.Project;
-        _quickDueDays = draft.RelativeDays; _quickCustomDue = draft.Custom; _quickDueDate = draft.Date;
+        QuickSourceBox.Text = draft.SourceTarget ?? "";
+        QuickSourceExpander.IsExpanded = QuickSourceBox.Text.Length > 0;
+        _literalFields = draft.LiteralFields;
+        _quickDueDays = draft.RelativeDays;
+        if (_quickDueDays == 0 && !draft.Custom && string.IsNullOrEmpty(draft.Title) && string.IsNullOrEmpty(draft.Project))
+            _quickDueDays = null; // Empty drafts saved by older versions defaulted to today.
+        _quickCustomDue = draft.Custom; _quickDueDate = draft.Date;
         _quickDateInvalid = draft.InvalidDate;
         QuickDueDatePicker.SelectedDate = draft.Date;
         if (draft.InvalidDate) QuickDueDatePicker.Text = draft.DateText;
+        else if (draft.Date is null) QuickDueDatePicker.Text = "";
         _restoringDraft = false;
+        RefreshQuickPreview();
     }
     private void SaveQuickDraft()
     {
         if (_restoringDraft || _isInitializing) return;
         _runtime.State.QuickDraft = new() { Title = QuickTitleBox.Text, Project = QuickProjectBox.Text, RelativeDays = _quickDueDays,
-            Custom = _quickCustomDue, Date = _quickDueDate, DateText = QuickDueDatePicker.Text, InvalidDate = _quickDateInvalid };
+            Custom = _quickCustomDue, Date = _quickDueDate, DateText = QuickDueDatePicker.Text, InvalidDate = _quickDateInvalid,
+            LiteralFields = _literalFields, SourceTarget = QuickSourceBox.Text };
+        RefreshQuickPreview();
         _draftTimer.Stop(); _draftTimer.Start();
     }
     private static IEnumerable<DependencyObject> LogicalDescendants(DependencyObject root)
@@ -149,8 +171,7 @@ if(editor.ShowDialog()==true && editor.Result is not null){_runtime.State.Shortc
     private void DismissNotice_Click(object sender,RoutedEventArgs e)=>_runtime.Announce("");
     private void DiscardQuickDraft_Click(object sender,RoutedEventArgs e)
     {
-        QuickTitleBox.Clear();QuickProjectBox.Clear();_quickCustomDue=false;_quickDueDays=0;_quickDueDate=null;_quickDateInvalid=false;
-        _runtime.State.QuickDraft=new();_runtime.PersistState();Refresh();
+        ClearQuickDraft(); _runtime.PersistState(); Refresh();
     }
     private void ResumeDraft_Click(object sender,RoutedEventArgs e)
     {
@@ -181,7 +202,8 @@ if(editor.ShowDialog()==true && editor.Result is not null){_runtime.State.Shortc
         ResumeDraftButton.Visibility=DraftHint.Visibility;
         var projectLabel = (ProjectBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
         var projectText = string.IsNullOrWhiteSpace(projectLabel) || projectLabel == "全部项目" ? "" : " · " + projectLabel;
-        FilterExpander.Header=$"筛选：{(ViewBox.SelectedItem as ComboBoxItem)?.Content}{projectText} · 排序：{(SortBox.SelectedItem as ComboBoxItem)?.Content}";
+        var sortLabel = IsMyDay ? "手选顺序" : (SortBox.SelectedItem as ComboBoxItem)?.Content;
+        FilterExpander.Header=$"筛选：{(ViewBox.SelectedItem as ComboBoxItem)?.Content}{projectText} · 排序：{sortLabel}";
         UpdateAvailableSpace();
     }
     private bool _updatingSpace;

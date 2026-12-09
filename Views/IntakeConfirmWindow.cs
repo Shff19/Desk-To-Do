@@ -97,11 +97,11 @@ public sealed class IntakeConfirmWindow : Window
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { DialogResult = false; e.Handled = true; } };
     }
 
-    public static string? PromptPasteText(Window owner)
+    public static string? PromptPasteText(Window owner, IntakeItem? correction = null, Func<string, string?>? validate = null)
     {
         var window = new Window
         {
-            Title = "粘贴作业条或表格进件",
+            Title = correction is null ? "粘贴作业条或表格进件" : "修正待识别进件",
             Width = 480,
             Height = 360,
             MinWidth = 360,
@@ -124,12 +124,14 @@ public sealed class IntakeConfirmWindow : Window
             Margin = new Thickness(0, 0, 0, 10)
         };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush");
+        if (correction is not null) hint.Text = $"来源：{correction.Origin}\n以下是已有摘录，可补写或替换为原文。使用「客户:」「语对:」「窗口:」等字段，解析后仍需确认。";
         DockPanel.SetDock(hint, Dock.Top);
         panel.Children.Add(hint);
 
         string? submitted = null;
         var box = new TextBox
         {
+            Text = correction?.Excerpt ?? "",
             AcceptsReturn = true,
             AcceptsTab = true,
             TextWrapping = TextWrapping.Wrap,
@@ -149,9 +151,16 @@ public sealed class IntakeConfirmWindow : Window
         };
         var cancel = new Button { Content = "取消", MinWidth = 80, Margin = new Thickness(0, 0, 8, 0), Style = (Style)Application.Current.FindResource("GhostButton") };
         cancel.Click += (_, _) => window.Close();
-        var submit = new Button { Content = "放入进件槽", MinWidth = 108 };
+        var submit = new Button { Content = correction is null ? "放入进件槽" : "重新解析", MinWidth = 108 };
         submit.Click += (_, _) =>
         {
+            if (validate?.Invoke(box.Text) is { } error)
+            {
+                hint.Text = error;
+                hint.SetResourceReference(TextBlock.ForegroundProperty, "WarningTextBrush");
+                box.Focus();
+                return;
+            }
             submitted = box.Text;
             window.DialogResult = true;
         };

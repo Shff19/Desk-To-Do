@@ -8,7 +8,7 @@ using DeskTodoWidget.Views;
 
 namespace DeskTodoWidget.Services;
 
-internal static class RegressionValidation
+internal static partial class RegressionValidation
 {
     // Call on the Application startup STA, with App.xaml resources loaded, before normal runtime creation.
     // The caller owns this existing, unique temporary directory and removes it after Run returns/throws.
@@ -35,6 +35,7 @@ internal static class RegressionValidation
         MaintenanceRegression.Run(directory);
         AuditRegression.Run(directory);
         JobRegression.Run(directory);
+        RunPlanningChecks(directory);
     }
 
     private static void RunCalendarChecks(string directory)

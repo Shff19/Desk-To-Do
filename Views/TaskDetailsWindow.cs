@@ -17,6 +17,7 @@ public sealed class TaskDetailsWindow : Window
     public TaskDetailsWindow(AppRuntime runtime, TodoTask task)
     {
         ThemedWindows.Prepare(this);
+        WorkspaceSearchWindow.Bind(this, runtime);
         _runtime = runtime; _task = task;
         Title = "待办详情与历史"; Width = 480; Height = 660; MinWidth = 380; MinHeight = 360;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -66,6 +67,29 @@ public sealed class TaskDetailsWindow : Window
             if (_task.CompletedAt.HasValue) _body.Children.Add(Text($"完成于 {_task.CompletedAt:yyyy/M/d HH:mm}", 12, true));
             if (_task.DeletedAt.HasValue) _body.Children.Add(Text($"移入回收站于 {_task.DeletedAt:yyyy/M/d HH:mm}", 12, true));
             if (!string.IsNullOrWhiteSpace(_task.Notes)) _body.Children.Add(Text(_task.Notes));
+            if (ShortcutTarget.TryCaptureSource(_task.SourceTarget, out var source))
+            {
+                var open = ActionButton("打开来源 ↗", () => _runtime.LaunchShortcut(new QuickShortcut { Name = _task.Title, Target = source }));
+                open.ToolTip = source;
+                _body.Children.Add(open);
+            }
+
+            if (!_task.IsCompleted && !_task.IsDeleted)
+            {
+                var plan = _task.Plan;
+                _body.Children.Add(Text(plan is null ? "工作计划：尚未安排" : $"工作计划：{plan.Date:M/d} · {plan.TimeLabel}", 13));
+                var planning = new WrapPanel();
+                planning.Children.Add(ActionButton("今天做", () => _runtime.PlanForDay(_task, DateTime.Today)));
+                planning.Children.Add(ActionButton("明天做", () => _runtime.PlanForDay(_task, DateTime.Today.AddDays(1))));
+                if (plan is not null)
+                {
+                    planning.Children.Add(ActionButton("上移", () => _runtime.MoveInDayPlan(_task, -1)));
+                    planning.Children.Add(ActionButton("下移", () => _runtime.MoveInDayPlan(_task, 1)));
+                    planning.Children.Add(ActionButton("移出计划", () => _runtime.ClearDayPlan(_task)));
+                }
+                if (_task.NeedsTriage) planning.Children.Add(ActionButton("标记已整理", () => _runtime.FinishTriage(_task)));
+                _body.Children.Add(planning);
+            }
 
             _body.Children.Add(Text("重复", 15));
             var repeat = new ComboBox { MinHeight = 38, Margin = new Thickness(0, 0, 0, 14), IsEnabled = !_task.IsDeleted };
@@ -80,7 +104,7 @@ public sealed class TaskDetailsWindow : Window
                 var row = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
                 var remove = ActionButton("移除", () => _runtime.RemoveChecklistItem(_task, item)); remove.IsEnabled = !_task.IsDeleted;
                 DockPanel.SetDock(remove, Dock.Right); row.Children.Add(remove);
-                var check = new CheckBox { IsChecked = item.Done, IsEnabled = !_task.IsDeleted, VerticalAlignment = VerticalAlignment.Center,
+                var check = new CheckBox { Tag = item.Id, IsChecked = item.Done, IsEnabled = !_task.IsDeleted, VerticalAlignment = VerticalAlignment.Center,
                     Content = new TextBlock { Text = item.Title, TextWrapping = TextWrapping.Wrap } };
                 check.Click += (_, _) => _runtime.SetChecklistDone(_task, item, check.IsChecked == true);
                 row.Children.Add(check); _body.Children.Add(row);
@@ -100,5 +124,13 @@ public sealed class TaskDetailsWindow : Window
             }
         }
         finally { _refreshing = false; }
+    }
+
+    internal void RevealStep(Guid id)
+    {
+        var check = _body.Children.OfType<DockPanel>().SelectMany(row => row.Children.OfType<CheckBox>())
+            .FirstOrDefault(box => Equals(box.Tag, id));
+        check?.Focus();
+        check?.BringIntoView();
     }
 }

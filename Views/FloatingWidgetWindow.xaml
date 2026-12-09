@@ -429,9 +429,16 @@
                     </Grid>
                     <Grid Margin="0,9,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBox x:Name="QuickTitleBox" Style="{StaticResource GlassTextBox}" KeyDown="QuickTitleBox_KeyDown" ToolTip="可写「周五 例会 #设计 !高」「下周一 评审」「3月5日 下午3点 发版」" />
+                        <TextBox x:Name="QuickTitleBox" Style="{StaticResource GlassTextBox}" PreviewKeyDown="QuickTitleBox_KeyDown" AutomationProperties.Name="快记标题" ToolTip="可写「周五 例会 #设计 !高」「下周一 评审」「3月5日 下午3点 发版」" />
                         <Button Grid.Column="2" Style="{StaticResource PanelButton}" Background="#C33CC5B8" Foreground="{DynamicResource WidgetDarkTextBrush}" FontWeight="SemiBold" Click="SaveQuickTask_Click">保存</Button>
                     </Grid>
+                    <TextBlock x:Name="QuickPreviewTitle" Text="只写标题将放入个人待整理，无截止日。" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" Margin="0,6,0,0" />
+                    <WrapPanel ToolTip="取消勾选将不使用该字段，并在标题中保留对应的输入文字">
+                        <CheckBox x:Name="PreviewDeadline" Click="QuickField_Click" Margin="0,4,10,0" />
+                        <CheckBox x:Name="PreviewReminder" Click="QuickField_Click" Margin="0,4,10,0" />
+                        <CheckBox x:Name="PreviewProject" Click="QuickField_Click" Margin="0,4,10,0" />
+                        <CheckBox x:Name="PreviewPriority" Click="QuickField_Click" Margin="0,4,10,0" />
+                    </WrapPanel>
                     <WrapPanel Margin="0,10,0,0">
                         <Button x:Name="QuickDueToday" Style="{StaticResource PanelButton}" MinWidth="78" Margin="0,0,6,6" Padding="8,6" Tag="0" Click="QuickDue_Click">今日到期</Button>
                         <Button x:Name="QuickDueTomorrow" Style="{StaticResource PanelButton}" MinWidth="78" Margin="0,0,6,6" Padding="8,6" Tag="1" Click="QuickDue_Click">明日到期</Button>
@@ -443,6 +450,10 @@
                     <TextBlock x:Name="QuickDateError" Visibility="Collapsed" Text="请选择有效的到期日期。" Foreground="#B13141" TextWrapping="Wrap" Margin="0,5,0,0" />
                     <TextBlock Text="事项 / 项目（可选）" Foreground="{DynamicResource MutedTextBrush}" Margin="0,9,0,5" />
                     <TextBox x:Name="QuickProjectBox" Style="{StaticResource GlassTextBox}" ToolTip="事项或项目名称，可留空" AutomationProperties.Name="快速记录事项或项目" />
+                    <Expander x:Name="QuickSourceExpander" Header="附上来源（可选）" Margin="0,6,0,0" Foreground="{DynamicResource TextBrush}">
+                        <DockPanel Margin="0,4,0,0"><Button DockPanel.Dock="Right" Style="{StaticResource PanelButton}" Click="PasteSource_Click" Margin="6,0,0,0">粘贴来源</Button>
+                            <TextBox x:Name="QuickSourceBox" Style="{StaticResource GlassTextBox}" ToolTip="本机文件的完整路径或 http/https 地址" AutomationProperties.Name="快记来源" /></DockPanel>
+                    </Expander>
                 <Button Style="{StaticResource PanelButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Click="DiscardQuickDraft_Click">放弃草稿</Button></StackPanel></ScrollViewer>
             </Border>
 
@@ -518,9 +529,13 @@
             <ScrollViewer x:Name="TaskListScroll" Grid.Row="4" Grid.Column="0" VerticalAlignment="Top" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="660">
                 <StackPanel><StackPanel x:Name="CalendarPanel" Visibility="Collapsed" Margin="0,4,0,8" /><Border x:Name="WidgetSearchPanel" Visibility="Collapsed" Background="{DynamicResource WidgetPanelBrush}" BorderBrush="{DynamicResource WidgetBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="6" Margin="0,4,0,6"><DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource PanelButton}" Width="28" Height="28" Padding="0" Margin="6,0,0,0" Content="×" Click="ClearWidgetSearch_Click" ToolTip="关闭搜索" AutomationProperties.Name="关闭搜索" /><TextBox x:Name="WidgetSearchBox" Style="{StaticResource GlassTextBox}" MinHeight="32" TextChanged="WidgetSearchBox_TextChanged" ToolTip="搜索标题、项目、类别和备注 · Ctrl+F" AutomationProperties.Name="搜索待办" /></DockPanel></Border><Expander x:Name="FilterExpander" Header="筛选与排序" Foreground="{DynamicResource TextBrush}"><StackPanel Margin="0,8,12,8"><TextBlock Text="显示范围" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,5" /><ComboBox x:Name="ViewBox" MinHeight="38" Margin="0,0,0,12" SelectionChanged="SettingSelection_Changed" AutomationProperties.Name="显示范围" /><TextBlock Text="项目" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,5" /><ComboBox x:Name="ProjectBox" MinHeight="38" Margin="0,0,0,12" SelectionChanged="SettingSelection_Changed" AutomationProperties.Name="筛选项目" />
                     <TextBlock Text="排序方式" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,5" /><ComboBox x:Name="SortBox" MinHeight="38" Margin="0,0,0,12" SelectionChanged="SettingSelection_Changed" AutomationProperties.Name="排序方式" />
+                    <Button Style="{StaticResource PanelButton}" HorizontalAlignment="Left" Click="WorkspaceSearch_Click">工作区查找…　Ctrl+K</Button>
                     </StackPanel></Expander>
                     <Border x:Name="IntakeSlot" Background="{DynamicResource WidgetPanelBrush}" BorderBrush="{DynamicResource WidgetBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,4,0,6">
-                        <StackPanel>
+                        <DockPanel>
+                        <Button x:Name="IdleIntakeToggle" DockPanel.Dock="Top" Style="{StaticResource PanelButton}" HorizontalAlignment="Left"
+                                Click="ToggleIdleIntake_Click" ToolTip="点此粘贴或导入；也可以直接把作业文件拖到这里">作业进件…</Button>
+                        <StackPanel x:Name="IntakeBody">
                             <DockPanel LastChildFill="True">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button x:Name="PasteJobButton" Style="{StaticResource PanelButton}" Margin="6,0,0,0" Click="PasteJob_Click" ToolTip="粘贴作业条或 TSV/CSV 表格进件" AutomationProperties.Name="粘贴进件">粘贴</Button>
@@ -531,6 +546,7 @@
                             <TextBlock Text="拖入或粘贴作业条、CSV/TSV、压缩包或文件夹。解析成功后待确认（可补全要素）；失败进待识别，不会写成待办。" FontFamily="{DynamicResource MenuFontFamily}" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                             <StackPanel x:Name="IntakeList" />
                         </StackPanel>
+                        </DockPanel>
                     </Border>
                     <Border x:Name="ExceptionStrip" Visibility="Collapsed" Background="{DynamicResource WidgetPanelSoftBrush}" BorderBrush="{DynamicResource WidgetBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,0,0,6">
                         <StackPanel>
@@ -558,6 +574,7 @@
                         </Grid>
                     </Border>
                     <StackPanel x:Name="TaskPanel" />
+                    <StackPanel x:Name="DayActionsPanel" Visibility="Collapsed" />
                     <Button x:Name="EmptyState" Visibility="Collapsed" Style="{StaticResource PanelButton}" Background="#00FFFFFF" Foreground="{DynamicResource MutedTextBrush}" Click="ToggleQuickAdd_Click" Margin="0,12,0,8">＋ 暂无事项</Button>
                     <Button x:Name="MoreTasksButton" Visibility="Collapsed" Style="{StaticResource PanelButton}" HorizontalAlignment="Right" Margin="0,6,0,0" Click="MoreTasks_Click" />
                 </StackPanel>

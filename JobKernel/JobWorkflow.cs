@@ -42,6 +42,33 @@ public static class JobWorkflow
         return RecordParsedIntake(intake, parsed, sourceOrigin, now);
     }
 
+    public static bool TryCorrectIntake(List<IntakeItem> intake, Guid id, string text, out string error)
+    {
+        var index = intake.FindIndex(item => item.Id == id && item.Disposition == IntakeDisposition.Unrecognized);
+        if (index < 0)
+        {
+            error = "这条进件已处理，请关闭修正窗口。";
+            return false;
+        }
+        // The corrected text may be a key/value ticket even if the original file was a CSV.
+        var parsed = JobTicketParser.ParseText(text, "");
+        if (parsed.Drafts.Count == 0)
+        {
+            error = parsed.FailureReason ?? "仍未识别，请补上客户、语对或窗口后重试。";
+            return false;
+        }
+        var original = intake[index];
+        var pending = new List<IntakeItem>();
+        RecordParsedIntake(pending, parsed, original.Origin, original.ReceivedAt);
+        original.Draft = pending[0].Draft;
+        original.Excerpt = parsed.Excerpt;
+        original.FailureReason = "";
+        original.Disposition = IntakeDisposition.PendingConfirmation;
+        intake.InsertRange(index + 1, pending.Skip(1));
+        error = "";
+        return true;
+    }
+
     static IReadOnlyList<IntakeItem> RecordParsedIntake(List<IntakeItem> intake, TicketParse parsed, string origin, DateTime now)
     {
         var created = new List<IntakeItem>();

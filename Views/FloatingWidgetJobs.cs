@@ -14,6 +14,7 @@ public partial class FloatingWidgetWindow
 {
     private bool _personalOpen;
     private bool _inWindowJobsOpen;
+    private bool _idleIntakeOpen;
 
     private void RefreshJobSurface()
     {
@@ -52,10 +53,10 @@ public partial class FloatingWidgetWindow
 
         var openTodos = _runtime.State.Tasks.Count(task => !task.IsDeleted && !task.IsCompleted);
         PersonalSlotButton.Content = _personalOpen ? "收起个人侧槽" : $"个人侧槽 · {openTodos} 项未完成";
-        ApplyPersonalSlotVisibility(cleanJobs.Count, strip.UnconfirmedDue);
+        ApplyPersonalSlotVisibility(cleanJobs.Count, strip.ConflictCount, strip.UnconfirmedDue);
     }
 
-    private void ApplyPersonalSlotVisibility(int cleanJobCount, int unconfirmedDue = 0)
+    private void ApplyPersonalSlotVisibility(int cleanJobCount, int conflicts, int unconfirmedDue)
     {
         var workspaceMode = _runtime.State.Settings.WorkspaceMode;
         if (!CalendarEnabled && string.Equals(workspaceMode, "personal", StringComparison.OrdinalIgnoreCase))
@@ -71,10 +72,14 @@ public partial class FloatingWidgetWindow
             return;
         }
 
-        var hasJobs = _runtime.State.Jobs.Count > 0 || unconfirmedDue > 0;
-        var morning = !CalendarEnabled && (hasJobs || string.Equals(workspaceMode, "jobs", StringComparison.OrdinalIgnoreCase));
+        var hasJobs = cleanJobCount > 0 || conflicts > 0 || unconfirmedDue > 0;
+        var morning = !CalendarEnabled && (hasJobs || IntakeList.Children.Count > 0 || workspaceMode == "jobs");
         var showTodos = CalendarEnabled || !morning || _personalOpen;
         IntakeSlot.Visibility = CalendarEnabled ? Visibility.Collapsed : Visibility.Visible;
+        if (morning) _idleIntakeOpen = false;
+        IdleIntakeToggle.Visibility = morning ? Visibility.Collapsed : Visibility.Visible;
+        IdleIntakeToggle.Content = _idleIntakeOpen ? "收起进件槽" : "作业进件…";
+        IntakeBody.Visibility = morning || _idleIntakeOpen ? Visibility.Visible : Visibility.Collapsed;
         ExceptionStrip.Visibility = !CalendarEnabled && hasJobs ? Visibility.Visible : Visibility.Collapsed;
         PersonalSlotButton.Visibility = morning ? Visibility.Visible : Visibility.Collapsed;
         InWindowJobsButton.Visibility = morning && cleanJobCount > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -85,6 +90,7 @@ public partial class FloatingWidgetWindow
             WidgetSummaryCard.Visibility = Visibility.Collapsed;
             WidgetSearchPanel.Visibility = Visibility.Collapsed;
             TaskPanel.Visibility = Visibility.Collapsed;
+            DayActionsPanel.Visibility = Visibility.Collapsed;
             EmptyState.Visibility = Visibility.Collapsed;
             MoreTasksButton.Visibility = Visibility.Collapsed;
             return;
@@ -96,6 +102,13 @@ public partial class FloatingWidgetWindow
             FilterExpander.Visibility = Visibility.Visible;
             WidgetSummaryCard.Visibility = _runtime.State.Settings.WidgetSummaryVisible ? Visibility.Visible : Visibility.Collapsed;
         }
+    }
+
+    private void ToggleIdleIntake_Click(object sender, RoutedEventArgs e)
+    {
+        _idleIntakeOpen = !_idleIntakeOpen;
+        RefreshJobSurface();
+        e.Handled = true;
     }
 
     private void TogglePersonalSlot_Click(object sender, RoutedEventArgs e)
@@ -178,6 +191,7 @@ public partial class FloatingWidgetWindow
         var stack = new StackPanel();
         stack.Children.Add(Body(title, true));
         if (!string.IsNullOrWhiteSpace(detail)) stack.Children.Add(Body(detail, false));
+        if (!pending && item.Excerpt.Length > 0) stack.Children.Add(Body("摘录：" + item.Excerpt, false));
         var actions = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
         if (pending)
         {
@@ -195,6 +209,12 @@ public partial class FloatingWidgetWindow
                 }
             };
             actions.Children.Add(supplement);
+        }
+        else
+        {
+            var correct = ActionButton("修正并重新解析…", "修正待识别进件");
+            correct.Click += (_, _) => _runtime.CorrectIntake(this, item);
+            actions.Children.Add(correct);
         }
         var rejectName = pending ? "驳回待确认" : "驳回待识别";
         var reject = ActionButton("驳回", rejectName);

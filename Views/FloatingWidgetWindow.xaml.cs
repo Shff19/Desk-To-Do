@@ -27,7 +27,7 @@ public partial class FloatingWidgetWindow : Window
     private bool _shortcutsOpen;
     private Guid? _editingTaskId;
     private Border? _inlineTaskEditor;
-    private int? _quickDueDays = 0;
+    private int? _quickDueDays;
     private bool _quickCustomDue;
     private DateTime? _quickDueDate;
     private bool _updatingQuickDue;
@@ -48,6 +48,7 @@ public partial class FloatingWidgetWindow : Window
         };
 
         InitializeComponent();
+        WorkspaceSearchWindow.Bind(this, runtime);
         ConfigureSettingChoices();
         InitializeUsability();
         BorderResize.Attach(this, () =>
@@ -216,7 +217,9 @@ public partial class FloatingWidgetWindow : Window
             });
         }
 
-        AddChoice(ViewBox, "今日", "today");
+        AddChoice(ViewBox, "我的今天", "myday");
+        AddChoice(ViewBox, "个人待整理", "inbox");
+        AddChoice(ViewBox, "今日（日期事项）", "today");
         AddChoice(ViewBox, "逾期", "overdue");
         AddChoice(ViewBox, "7 天", "week");
         AddChoice(ViewBox, "无日期", "undated");
@@ -297,6 +300,7 @@ public partial class FloatingWidgetWindow : Window
         SelectChoice(ThemeBox, settings.WidgetTheme);
         SelectChoice(ViewBox, settings.WidgetView);
         SelectChoice(SortBox, settings.TaskSort);
+        SortBox.IsEnabled = settings.WidgetView != "myday";
         SelectChoice(WorkspaceModeBox, settings.WorkspaceMode);
         SelectChoice(QuickHotkeyBox, settings.QuickCaptureHotkey);
         RefreshProjectChoices();
@@ -305,6 +309,7 @@ public partial class FloatingWidgetWindow : Window
         SummaryVisibilityButton.Content = settings.WidgetSummaryVisible ? "隐藏列表概览" : "显示列表概览";
         WidgetSummaryCard.Visibility = settings.WidgetSummaryVisible ? Visibility.Visible : Visibility.Collapsed;
         UpdateQuickDueChips();
+        if (_quickOpen) RefreshQuickPreview();
     }
 
     private void RefreshProjectChoices()
@@ -460,7 +465,7 @@ public partial class FloatingWidgetWindow : Window
 
     private void RefreshTasks()
     {
-        var candidates = (CalendarEnabled ? CalendarTasks() : FilterTasks()).ToList();
+        var candidates = (CalendarEnabled ? CalendarTasks().Where(task => TaskQueryService.MatchesQuery(task, _widgetSearch)) : FilterTasks()).ToList();
         RefreshWidgetSummary(candidates);
         var limit = CalendarEnabled ? _calendarVisibleLimit : _listVisibleLimit;
         var ordered = CalendarEnabled ? candidates.OrderBy(task => TaskExport.DateOf(task) ?? DateTime.MaxValue).ThenBy(task => task.IsCompleted).ThenBy(task => task.Title) : SortTasks(candidates);
@@ -531,6 +536,8 @@ public partial class FloatingWidgetWindow : Window
 
         EmptyState.Visibility = visible.Count == 0 && completedToday.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Content = string.IsNullOrWhiteSpace(_widgetSearch) ? "＋ 暂无事项" : "没有匹配的待办";
+        RefreshDayActions();
+        if (IsMyDay) EmptyState.Visibility = Visibility.Collapsed;
         var remaining = candidates.Count - visible.Count(candidates.Contains);
         MoreTasksButton.Visibility = remaining > 0 ? Visibility.Visible : Visibility.Collapsed;
         MoreTasksButton.Content = remaining > 0 ? $"继续显示（还有 {remaining} 项）" : string.Empty;
@@ -544,6 +551,8 @@ public partial class FloatingWidgetWindow : Window
         var overdue = activeTasks.Count(task => task.IsOverdue);
         var viewLabel = _runtime.State.Settings.WidgetView switch
         {
+            "myday" => "我的今天",
+            "inbox" => "个人待整理",
             "today" => "今天",
             "overdue" => "逾期",
             "week" => "未来 7 天",
@@ -598,7 +607,7 @@ public partial class FloatingWidgetWindow : Window
 
     private IEnumerable<TodoTask> SortTasks(IEnumerable<TodoTask> tasks)
     {
-        return TaskQueryService.Sort(tasks, _runtime.State.Settings.TaskSort);
+        return TaskQueryService.Sort(tasks, IsMyDay ? "plan" : _runtime.State.Settings.TaskSort);
     }
 
     private Border CreateTaskRow(TodoTask task)
@@ -620,7 +629,7 @@ public partial class FloatingWidgetWindow : Window
             Padding = new Thickness(7, 8, 7, 8),
             Margin = new Thickness(0, 3, 0, 3),
             Cursor = Cursors.Hand,
-            ToolTip = "点击直接编辑；拖到日历日期上可改截止日期；右侧 ↗ 打开完整详情",
+            ToolTip = "点击编辑；右键或拖到日视图时段可安排工作；拖到周/月日期格会修改截止日；↗ 查看详情",
             Tag = task
         };
         if (task.IsCompleted)
@@ -686,6 +695,7 @@ public partial class FloatingWidgetWindow : Window
         };
 
         var menu = new ContextMenu();
+        AddPlanningActions(menu, task);
         var edit = new MenuItem { Header = "编辑详情" };
         edit.Click += (_, _) => _runtime.EditTask(task);
         var hide = new MenuItem { Header = "从悬浮窗隐藏" };
@@ -705,7 +715,7 @@ public partial class FloatingWidgetWindow : Window
         var complete = new Button
         {
             Content = task.IsCompleted ? "✓" : "○",
-            MinHeight = 32, ToolTip = task.IsCompleted ? "重新打开事项" : "标记为完成（可撤销）",
+            MinHeight = 32, ToolTip = task.NextStep is { } step ? $"完成下一步：{step.Title}" : task.IsCompleted ? "重新打开事项" : "标记为完成（可撤销）",
             FontSize = Math.Max(14, titleSize),
             Foreground = TextOpacityBrush(accent),
             Background = Brushes.Transparent,
@@ -717,7 +727,8 @@ public partial class FloatingWidgetWindow : Window
         complete.Click += (_, e) =>
         {
             e.Handled = true;
-            _runtime.ToggleTaskCompleted(task, !task.IsCompleted);
+            if (task.NextStep is { } next) _runtime.SetChecklistDone(task, next, true);
+            else _runtime.ToggleTaskCompleted(task, !task.IsCompleted);
         };
         grid.Children.Add(complete);
 
@@ -725,7 +736,7 @@ public partial class FloatingWidgetWindow : Window
         Grid.SetColumn(body, 1);
         var title = new TextBlock
         {
-            Text = task.Title,
+            Text = task.NextStep?.Title ?? task.Title,
             FontFamily = TypographySettings.Family(settings.TaskFontFamily),
             FontSize = titleSize,
             FontWeight = typography.FontWeight,
@@ -737,7 +748,7 @@ public partial class FloatingWidgetWindow : Window
         body.Children.Add(title);
         var context = new TextBlock
         {
-            Text = $"{TaskContext(task)}  ·  {DueText(task)}{(task.IsCompleted ? "  ·  已完成" : blocked ? "  ·  受阻" : string.Empty)}",
+            Text = $"{(task.NextStep is null ? "" : task.Title + "  ·  ")}{TaskContext(task)}  ·  {DueText(task)}{(task.IsCompleted ? "  ·  已完成" : blocked ? "  ·  受阻" : string.Empty)}",
             FontFamily = TypographySettings.Family(settings.TaskFontFamily),
             FontSize = Math.Max(11, titleSize - 2),
             FontStyle = settings.TaskItalic ? FontStyles.Italic : FontStyles.Normal,
@@ -1364,6 +1375,7 @@ public partial class FloatingWidgetWindow : Window
 
     private void ToggleQuickAdd_Click(object sender, RoutedEventArgs e)
     {
+        _returnCaptureFocus = null;
         if (!_quickOpen) _personalOpen = true;
         _quickOpen = !_quickOpen;
         _settingsOpen = false;
@@ -1378,6 +1390,7 @@ public partial class FloatingWidgetWindow : Window
 
     private void ToggleSettings_Click(object sender, RoutedEventArgs e)
     {
+        _returnCaptureFocus = null;
         _settingsOpen = !_settingsOpen;
         _quickOpen = false;
         _shortcutsOpen = false;
@@ -1387,6 +1400,7 @@ public partial class FloatingWidgetWindow : Window
 
     private void ToggleShortcuts_Click(object sender, RoutedEventArgs e)
     {
+        _returnCaptureFocus = null;
         _shortcutsOpen = !_shortcutsOpen;
         _quickOpen = false;
         _settingsOpen = false;
@@ -1407,30 +1421,36 @@ public partial class FloatingWidgetWindow : Window
         }
         if (_quickCustomDue && (_quickDateInvalid || !_quickDueDate.HasValue))
         {
+            QuickDateError.Text = "请选择有效的到期日期。";
             QuickDateError.Visibility = Visibility.Visible;
             QuickDueDatePicker.Focus();
             return;
         }
-        var dueDate = _quickCustomDue ? _quickDueDate?.Date
-            : _quickDueDays.HasValue ? DateTime.Today.AddDays(_quickDueDays.Value) : (DateTime?)null;
-        _personalOpen = true;
-        _runtime.AddQuickTask(QuickTitleBox.Text, dueDate, QuickProjectBox.Text);
-        var added = _runtime.State.Tasks.Last();
-        _runtime.Announce(FilterTasks().Any(t => t.Id == added.Id) ? "已添加：" + added.Title : "已添加，当前筛选未显示：" + added.Title, added.Id);
-        QuickTitleBox.Clear();
-        QuickProjectBox.Clear();
-        SaveQuickDraft();
-        _runtime.PersistState();
+        string? source = null;
+        if (!string.IsNullOrWhiteSpace(QuickSourceBox.Text) && !ShortcutTarget.TryCaptureSource(QuickSourceBox.Text, out source))
+        {
+            QuickDateError.Text = "来源需为本机完整路径或 http/https 网页地址。";
+            QuickDateError.Visibility = Visibility.Visible;
+            QuickSourceExpander.IsExpanded = true;
+            QuickSourceBox.Focus();
+            return;
+        }
+        var parsed = ReadQuickInput(_literalFields);
+        if (_returnCaptureFocus is null) _personalOpen = true;
+        ClearQuickDraft();
         _quickOpen = false;
-        Refresh();
+        var added = _runtime.AddQuickTask(parsed, source);
+        var message = added.NeedsTriage ? "已放入个人待整理：" : FilterTasks().Any(t => t.Id == added.Id) ? "已添加：" : "已添加，当前筛选未显示：";
+        _runtime.Announce(message + added.Title, added.Id);
+        FinishHotkeyCapture();
     }
 
     private void QuickTitleBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
         {
-            SaveQuickTask();
             e.Handled = true;
+            SaveQuickTask();
         }
     }
 
@@ -1438,6 +1458,7 @@ public partial class FloatingWidgetWindow : Window
     {
         if (sender is not Button { Tag: string value }) return;
         _quickCustomDue = value == "custom";
+        _literalFields &= ~QuickField.Deadline;
         _quickDueDays = value is "none" or "custom" ? null : int.Parse(value, CultureInfo.InvariantCulture);
         _quickDateInvalid = false;
         QuickDateError.Visibility = Visibility.Collapsed;
@@ -1462,6 +1483,7 @@ public partial class FloatingWidgetWindow : Window
     {
         if (_isInitializing || _updatingQuickDue || _restoringDraft) return;
         _quickCustomDue = true;
+        _literalFields &= ~QuickField.Deadline;
         _quickDueDays = null;
         _quickDueDate = QuickDueDatePicker.SelectedDate?.Date;
         _quickDateInvalid = false;
@@ -1631,7 +1653,7 @@ public partial class FloatingWidgetWindow : Window
         }
 
         if (e.Key != Key.Escape) return;
-        if (WidgetSearchPanel.Visibility == Visibility.Visible && (WidgetSearchBox.IsKeyboardFocused || !string.IsNullOrEmpty(WidgetSearchBox.Text)))
+        if (!_quickOpen && WidgetSearchPanel.Visibility == Visibility.Visible && (WidgetSearchBox.IsKeyboardFocused || !string.IsNullOrEmpty(WidgetSearchBox.Text)))
         {
             WidgetSearchBox.Clear();
             _widgetSearch = string.Empty;
@@ -1645,7 +1667,7 @@ public partial class FloatingWidgetWindow : Window
         if (QuickDueDatePicker.IsDropDownOpen) { QuickDueDatePicker.IsDropDownOpen=false; e.Handled=true; return; }
         var openCalendar = _inlineTaskEditor is null ? null : LogicalDescendants(_inlineTaskEditor).OfType<DatePicker>().FirstOrDefault(x=>x.IsDropDownOpen);
         if (openCalendar is not null) { openCalendar.IsDropDownOpen=false;e.Handled=true;return; }
-        if (_quickOpen || _settingsOpen || _shortcutsOpen) { _quickOpen=false;_settingsOpen=false;_shortcutsOpen=false;SaveQuickDraft();_runtime.PersistState();Refresh(); }
+        if (_quickOpen || _settingsOpen || _shortcutsOpen) { _quickOpen=false;_settingsOpen=false;_shortcutsOpen=false;SaveQuickDraft();_runtime.PersistState();Refresh();FinishHotkeyCapture(); }
         else if (_editingTaskId.HasValue) CloseInlineDraft(false);
         e.Handled=true;
     }
@@ -1696,6 +1718,7 @@ public partial class FloatingWidgetWindow : Window
 
     private void AddShortcut_Click(object sender, RoutedEventArgs e) => _runtime.CreateShortcut();
     private void OpenManagement_Click(object sender, RoutedEventArgs e) => _runtime.ShowManagementWindow();
+    private void WorkspaceSearch_Click(object sender, RoutedEventArgs e) => _runtime.ShowWorkspaceSearch(this);
     private void Hide_Click(object sender, RoutedEventArgs e) => _runtime.SetWidgetVisibility(false);
     private void Exit_Click(object sender, RoutedEventArgs e) => _runtime.ConfirmAndRequestExit(this);
 
