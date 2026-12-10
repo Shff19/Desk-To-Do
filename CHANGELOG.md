@@ -1,5 +1,19 @@
 # 桌面待办助手 · 修改历史
 
+## 2026-12-10 · 2.26.0 · 轻量专注计时、Ctrl+K 命令面板升级与模块解耦
+
+- **轻量专注计时与耗时记录（`Models/TodoTask.cs`、`Services/FocusSessionRuntime.cs`、`Views/FloatingWidgetFocus.cs`、`Views/FloatingWidgetWindow.xaml`、`Views/TaskDetailsWindow.cs`）**：
+  - 新增可选持久化字段 `trackedSeconds`（`WhenWritingDefault`，Schema 保持 5；`CopyFrom` 取较大值防止编辑弹窗覆盖运行中耗时；重复生成的下一期清零）；
+  - 单会话 UTC 墙钟锚定计时，支持 `15 / 25 / 45 分钟` 倒计时与正计时，仅在运行期间启用 1 秒 UI 定时器；空闲时隐藏专注条，托盘提示在计时期间实时展示倒计时并截断至 63 字符内；
+  - 暂停、切换、完成、软删除、退出均只增量 flush 一次不重复计数；导入备份清空运行态计时；倒计时超时按目标时长封顶；单次满 60 秒写入「专注记录 / 完成专注」历史。
+- **Ctrl+K 命令面板升级（`Services/WorkspaceSearch.cs`、`Views/WorkspaceSearchWindow.xaml`、`Views/WorkspaceSearchWindow.xaml.cs`）**：
+  - 新增 `PaletteMatcher` 多词 AND 与相关度排序（精确 > 前缀 > 边界 > 子串 > ASCII 有序子序列），以及 `PaletteQuery` 前缀路由（`>` / `＞` 命令与主题模式，`+` / `＋` 与无命中快记创建回退）；
+  - 补齐视图、新建、置顶/锁定、工作模式、撤销栈、专注控制与主题切换命令；未完成待办行支持 `Shift+Enter` 完成与 `Alt+Enter` 开启 25 分钟专注，方向键支持首尾循环。
+- **模块解耦与渲染缓存（`Services/PersistenceRuntime.cs`、`Services/TrayIntegrationRuntime.cs`、`Views/FloatingWidgetVisuals.cs`、`Views/FloatingWidgetTaskRow.cs`、`Views/FloatingWidgetWindow.xaml.cs`）**：
+  - 拆出持久化、托盘集成、视觉外观与待办行构建 `partial` 文件；
+  - `RefreshTasks()` 增加 `BuildTaskListSignature` 渲染缓存，无关 `Announce` 及每秒专注 tick 复用现有行控件，不重建视觉树。
+- **回归覆盖（`Services/FocusAndPaletteRegression.cs`、`Services/RegressionValidation.cs`、`App.xaml.cs`）**：新增 `focus-session` 与 `command-palette` 套件，覆盖时长格式、暂停/恢复/切换/防双计、超时封顶、重复任务清零、退出落盘、软删除、UI 专注条与行控件复用、前缀路由与排序。
+
 ## 2026-12-09 · 2.25.0 · 快记、每日计划与作业查找
 
 - 快记以无截止日的个人待整理为起点；逐项预览或取消字段识别，保留标题原文，可主动附上文件路径或网页。从外部窗口唤起后可返回原窗口。草稿保留来源及字段选择。

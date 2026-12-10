@@ -35,6 +35,7 @@ public partial class FloatingWidgetWindow : Window
     private string _widgetSearch = string.Empty;
     private int _listVisibleLimit = 12;
     private string _lastVisualAppearanceKey = string.Empty;
+    private string _taskListRenderSignature = string.Empty;
 
     public FloatingWidgetWindow(AppRuntime runtime)
     {
@@ -62,7 +63,9 @@ public partial class FloatingWidgetWindow : Window
         TextOpacitySlider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(OpacitySlider_DragCompleted));
         _runtime.StateChanged += Runtime_StateChanged;
         _runtime.SaveStatusChanged += Runtime_SaveStatusChanged;
+        _runtime.FocusChanged += Runtime_FocusChanged;
         Runtime_SaveStatusChanged(this, EventArgs.Empty);
+        RefreshFocusBar();
         _isInitializing = false;
     }
 
@@ -130,6 +133,7 @@ public partial class FloatingWidgetWindow : Window
             RefreshCalendar();
             RefreshTasks();
             RefreshUsability();
+            RefreshFocusBar();
             RefreshJobSurface();
             LockButton.Content = _runtime.State.Settings.WidgetLocked ? "锁定位置：已开启" : "锁定位置：未开启";
             QuickPanel.Visibility = _quickOpen ? Visibility.Visible : Visibility.Collapsed;
@@ -144,65 +148,6 @@ public partial class FloatingWidgetWindow : Window
         {
             _isInitializing = false;
         }
-    }
-
-    private void ApplyVisualSettings()
-    {
-        var settings = _runtime.State.Settings;
-        var visualKey = $"{settings.WidgetTheme}|{settings.WidgetTextColor}|{settings.WidgetCustomTextColor}|{settings.MenuTextColor}|{settings.MenuFontFamily}|{settings.MenuFontSize}|{settings.MenuBold}|{settings.MenuItalic}|{settings.TaskFontFamily}|{settings.TaskFontSize}|{settings.TaskBold}|{settings.TaskItalic}|{settings.BackgroundOpacityPercent}|{settings.ContentOpacityPercent}|{settings.TextOpacityPercent}";
-        if (string.Equals(_lastVisualAppearanceKey, visualKey, StringComparison.Ordinal))
-        {
-            Topmost = _runtime.ShouldFloatOnTop;
-            return;
-        }
-        _lastVisualAppearanceKey = visualKey;
-        var palette = WidgetThemeCatalog.GetTheme(settings.WidgetTheme);
-        var textKey = WidgetThemeCatalog.ReadableTextKey(settings.WidgetTheme, settings.WidgetTextColor, settings.WidgetCustomTextColor);
-        var textPalette = WidgetThemeCatalog.GetText(textKey, string.Equals(textKey, "custom", StringComparison.OrdinalIgnoreCase) ? settings.WidgetCustomTextColor : null);
-        _runtime.ApplyResourcesIfChanged();
-        // Editing appearance should never make its own controls unreadable.
-        foreach (var key in new[] { "TextBrush", "MutedTextBrush", "AccentBrush" })
-            SettingsPanel.Resources[key] = Application.Current.Resources[key];
-        SettingsPanel.Resources["WidgetControlBrush"] = Application.Current.Resources["SurfaceSoftBrush"];
-        SettingsPanel.Resources["WidgetControlHoverBrush"] = Application.Current.Resources["AccentSoftBrush"];
-        var menuColor = ((SolidColorBrush)Application.Current.Resources["TextBrush"]).Color;
-
-        SetWindowBrush("TextBrush", WithOpacity(menuColor, settings.TextOpacityPercent));
-        SetWindowBrush("MutedTextBrush", WithOpacity(menuColor, settings.TextOpacityPercent));
-        SetWindowBrush("AccentBrush", WithOpacity(
-            ((SolidColorBrush)Application.Current.Resources["AccentBrush"]).Color, settings.TextOpacityPercent));
-        SetWindowBrush("WidgetDarkTextBrush", WithOpacity(palette.Dark ? Color.FromRgb(236, 240, 244) : Color.FromRgb(7, 21, 18), settings.TextOpacityPercent));
-        SetWindowBrush("TaskTextBrush", WithOpacity(textPalette.Primary, settings.TextOpacityPercent));
-        SetWindowBrush("TaskMutedTextBrush", WithOpacity(textPalette.Secondary, settings.TextOpacityPercent));
-        SetWindowBrush("DateTextBrush", WithOpacity(menuColor, settings.TextOpacityPercent));
-        foreach (var (color, brush) in _textOpacityBrushes)
-        {
-            brush.Color = WithOpacity(color, settings.TextOpacityPercent);
-        }
-
-        var contentOpacity = settings.ContentOpacityPercent;
-        var card = palette.Dark ? palette.Middle : Colors.White;
-        var field = palette.Dark ? palette.End : Colors.White;
-        SetWindowBrush("WidgetPanelBrush", WithOpacity(card, contentOpacity));
-        SetWindowBrush("WidgetPanelSoftBrush", WithOpacity(palette.End, contentOpacity));
-        SetWindowBrush("WidgetFieldBrush", WithOpacity(field, contentOpacity));
-        SetWindowBrush("WidgetControlBrush", WithOpacity(palette.Middle, contentOpacity));
-        SetWindowBrush("WidgetControlHoverBrush", WithOpacity(palette.End, contentOpacity));
-        SetWindowBrush("WidgetPopupBrush", card);
-        SetWindowBrush("WidgetTaskBrush", WithOpacity(card, contentOpacity));
-        SetWindowBrush("WidgetEditorBrush", WithOpacity(field, contentOpacity));
-        SetWindowBrush("WidgetBorderBrush", WithOpacity(palette.Border, contentOpacity));
-        SetWindowBrush("WidgetHighlightBrush", WithOpacity(palette.End, contentOpacity));
-        SetWindowBrush("DateSurfaceBrush", WithOpacity(field, contentOpacity));
-
-        GlassSurface.Background = WidgetThemeCatalog.CreateWidgetBackground(
-            settings.WidgetTheme,
-            settings.BackgroundOpacityPercent);
-        GlassSurface.BorderBrush = WidgetThemeCatalog.CreateMetalEdge(settings.BackgroundOpacityPercent, palette.Dark);
-        SetWindowBrush("WidgetSheenBrush", WithOpacity(Colors.White, contentOpacity, 0.80));
-        ContentLayer.Opacity = 1;
-        Topmost = _runtime.ShouldFloatOnTop;
-        ThemedWindows.Refresh();
     }
 
     private void ConfigureSettingChoices()
@@ -241,52 +186,6 @@ public partial class FloatingWidgetWindow : Window
 
     private static void AddChoice(ComboBox box, string label, string value)
         => box.Items.Add(new ComboBoxItem { Content = label, Tag = value });
-
-    private static FrameworkElement CreateThemeChoiceContent(WidgetThemeChoice choice)
-    {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal };
-        panel.Children.Add(new Border
-        {
-            Width = 46,
-            Height = 12,
-            Margin = new Thickness(0, 0, 9, 0),
-            CornerRadius = new CornerRadius(6),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(118, choice.Palette.Border.R, choice.Palette.Border.G, choice.Palette.Border.B)),
-            BorderThickness = new Thickness(1),
-            Background = new LinearGradientBrush(choice.Palette.Start, choice.Palette.End, 0)
-        });
-        var label = new TextBlock
-        {
-            Text = choice.Label,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        label.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        panel.Children.Add(label);
-        return panel;
-    }
-
-    private static FrameworkElement CreateTextChoiceContent(WidgetTextChoice choice)
-    {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal };
-        panel.Children.Add(new Border
-        {
-            Width = 14,
-            Height = 14,
-            Margin = new Thickness(0, 0, 9, 0),
-            CornerRadius = new CornerRadius(7),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(96, 255, 255, 255)),
-            BorderThickness = new Thickness(1),
-            Background = new SolidColorBrush(choice.Palette.Primary)
-        });
-        var label = new TextBlock
-        {
-            Text = choice.Label,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        label.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        panel.Children.Add(label);
-        return panel;
-    }
 
     private void RefreshSettingControls()
     {
@@ -491,46 +390,51 @@ public partial class FloatingWidgetWindow : Window
             _inlineTaskEditor ??= CreateInlineTaskEditor(editingTask);
         }
 
-        // Do not detach the editor: its controls also hold selection, undo and unfinished date input.
-        for (var index = TaskPanel.Children.Count - 1; index >= 0; index--)
-        {
-            if (!ReferenceEquals(TaskPanel.Children[index], _inlineTaskEditor))
-            {
-                TaskPanel.Children.RemoveAt(index);
-            }
-        }
-        for (var index = 0; index < visible.Count; index++)
-        {
-            var task = visible[index];
-            if (task.Id != _editingTaskId)
-            {
-                TaskPanel.Children.Insert(index, CreateTaskRow(task));
-            }
-            else if (_inlineTaskEditor is not null && !TaskPanel.Children.Contains(_inlineTaskEditor))
-            {
-                TaskPanel.Children.Insert(index, _inlineTaskEditor);
-            }
-        }
-
         var completedToday = CompletedToday();
-        if (completedToday.Count > 0)
+        var signature = BuildTaskListSignature(visible, completedToday, editingTask is not null && _inlineTaskEditor is not null);
+        if (!string.Equals(_taskListRenderSignature, signature, StringComparison.Ordinal))
         {
-            var header = new TextBlock
+            _taskListRenderSignature = signature;
+            // Do not detach the editor: its controls also hold selection, undo and unfinished date input.
+            for (var index = TaskPanel.Children.Count - 1; index >= 0; index--)
             {
-                Text = $"今日已完成 · {completedToday.Count}",
-                FontSize = 12,
-                Margin = new Thickness(2, 10, 0, 2)
-            };
-            header.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush");
-            TaskPanel.Children.Add(header);
-            foreach (var finished in completedToday)
-            {
-                if (finished.Id == _editingTaskId)
+                if (!ReferenceEquals(TaskPanel.Children[index], _inlineTaskEditor))
                 {
-                    continue;
+                    TaskPanel.Children.RemoveAt(index);
                 }
+            }
+            for (var index = 0; index < visible.Count; index++)
+            {
+                var task = visible[index];
+                if (task.Id != _editingTaskId)
+                {
+                    TaskPanel.Children.Insert(index, CreateTaskRow(task));
+                }
+                else if (_inlineTaskEditor is not null && !TaskPanel.Children.Contains(_inlineTaskEditor))
+                {
+                    TaskPanel.Children.Insert(index, _inlineTaskEditor);
+                }
+            }
 
-                TaskPanel.Children.Add(CreateTaskRow(finished));
+            if (completedToday.Count > 0)
+            {
+                var header = new TextBlock
+                {
+                    Text = $"今日已完成 · {completedToday.Count}",
+                    FontSize = 12,
+                    Margin = new Thickness(2, 10, 0, 2)
+                };
+                header.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush");
+                TaskPanel.Children.Add(header);
+                foreach (var finished in completedToday)
+                {
+                    if (finished.Id == _editingTaskId)
+                    {
+                        continue;
+                    }
+
+                    TaskPanel.Children.Add(CreateTaskRow(finished));
+                }
             }
         }
 
@@ -610,249 +514,43 @@ public partial class FloatingWidgetWindow : Window
         return TaskQueryService.Sort(tasks, IsMyDay ? "plan" : _runtime.State.Settings.TaskSort);
     }
 
-    private Border CreateTaskRow(TodoTask task)
+    private string BuildTaskListSignature(IReadOnlyList<TodoTask> visible, IReadOnlyList<TodoTask> completedToday, bool hasInlineEditor)
     {
-        var urgent = task.Priority == TodoPriority.Urgent || task.IsOverdue;
-        var high = task.Priority == TodoPriority.High || task.IsDueToday;
-        var blocked = task.Status == TodoStatus.Blocked;
-        var accent = blocked
-            ? Color.FromRgb(133, 82, 30)
-            : urgent ? Color.FromRgb(177, 49, 65) : high ? Color.FromRgb(126, 88, 24) : Color.FromRgb(29, 105, 112);
         var settings = _runtime.State.Settings;
-        var typography = (FontSize: TypographySettings.Size(settings.TaskFontSize), FontWeight: settings.TaskBold ? FontWeights.Bold : FontWeights.Normal);
-        var titleSize = typography.FontSize;
-
-        var row = new Border
+        var now = DateTime.Now;
+        var isDark = WidgetThemeCatalog.GetTheme(settings.WidgetTheme).Dark;
+        var builder = new System.Text.StringBuilder(256);
+        builder.Append(now.Date.Ticks).Append('|')
+            .Append(isDark).Append('|')
+            .Append(settings.TaskFontFamily).Append('|').Append(settings.TaskFontSize).Append('|')
+            .Append(settings.TaskBold).Append('|').Append(settings.TaskItalic).Append('|')
+            .Append(settings.Reminders.Highlight).Append('|').Append(settings.Reminders.HighlightColor).Append('|')
+            .Append(_editingTaskId).Append('|').Append(hasInlineEditor).Append('|')
+            .Append(_runtime.FocusedTaskId).Append('|').Append(_runtime.IsFocusRunning).Append('|');
+        void AppendRow(TodoTask task)
         {
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(7, 8, 7, 8),
-            Margin = new Thickness(0, 3, 0, 3),
-            Cursor = Cursors.Hand,
-            ToolTip = "点击编辑；右键或拖到日视图时段可安排工作；拖到周/月日期格会修改截止日；↗ 查看详情",
-            Tag = task
-        };
-        if (task.IsCompleted)
-        {
-            row.Opacity = 0.72;
+            var dueHighlight = settings.Reminders.Highlight && ReminderSchedule.IsDue(task, settings.Reminders, now);
+            builder.Append(task.Id).Append(':')
+                .Append(task.Title).Append(':')
+                .Append(task.Project).Append(':')
+                .Append(task.Category).Append(':')
+                .Append(task.DueDate?.Ticks ?? -1).Append(':')
+                .Append(task.StartDate?.Ticks ?? -1).Append(':')
+                .Append(task.ReminderAt?.Ticks ?? -1).Append(':')
+                .Append((int)task.Status).Append(':')
+                .Append((int)task.Priority).Append(':')
+                .Append(task.Progress).Append(':')
+                .Append(task.StepCurrent).Append('/').Append(task.StepTotal).Append(':')
+                .Append(task.NextStep?.Id).Append(':').Append(task.NextStep?.Title).Append(':')
+                .Append(task.TrackedSeconds).Append(':')
+                .Append(task.Plan?.Date.Ticks ?? -1).Append(':').Append(task.Plan?.StartMinute).Append(':')
+                .Append(task.NeedsTriage).Append(':')
+                .Append(dueHighlight).Append(';');
         }
-        row.SetResourceReference(Border.BackgroundProperty, "WidgetTaskBrush");
-        row.SetResourceReference(Border.BorderBrushProperty, "WidgetBorderBrush");
-        var dueHighlight = settings.Reminders.Highlight && ReminderSchedule.IsDue(task,settings.Reminders,DateTime.Now);
-        var reminderColor = WidgetThemeCatalog.TryNormalizeTextColor(settings.Reminders.HighlightColor,out _,out var customHighlight) ? customHighlight : Color.FromRgb(165,31,61);
-        if (dueHighlight)
-        {
-            var wash = WidgetThemeCatalog.GetTheme(_runtime.State.Settings.WidgetTheme).Dark
-                ? Color.FromRgb(68, 32, 40)
-                : Color.FromRgb(255, 232, 236);
-            row.Background = new SolidColorBrush(wash);
-            row.BorderBrush = new SolidColorBrush(reminderColor);
-            row.BorderThickness = new Thickness(3, 1, 1, 1);
-        }
-        Point? dragOrigin = null;
-        var dragged = false;
-        row.PreviewMouseLeftButtonDown += (_, e) =>
-        {
-            if (e.OriginalSource is Button)
-            {
-                return;
-            }
-
-            dragOrigin = e.GetPosition(row);
-            dragged = false;
-        };
-        row.PreviewMouseMove += (_, e) =>
-        {
-            if (dragOrigin is null || e.LeftButton != MouseButtonState.Pressed || dragged || e.OriginalSource is Button)
-            {
-                return;
-            }
-
-            var position = e.GetPosition(row);
-            if (Math.Abs(position.X - dragOrigin.Value.X) < 8 && Math.Abs(position.Y - dragOrigin.Value.Y) < 8)
-            {
-                return;
-            }
-
-            dragged = true;
-            dragOrigin = null;
-            DragDrop.DoDragDrop(row, new DataObject(typeof(TodoTask), task), DragDropEffects.Move);
-        };
-        row.MouseLeftButtonUp += (_, e) =>
-        {
-            if (dragged)
-            {
-                dragged = false;
-                e.Handled = true;
-                return;
-            }
-
-            if (e.OriginalSource is not Button)
-            {
-                BeginInlineEdit(task);
-                e.Handled = true;
-            }
-        };
-
-        var menu = new ContextMenu();
-        AddPlanningActions(menu, task);
-        var edit = new MenuItem { Header = "编辑详情" };
-        edit.Click += (_, _) => _runtime.EditTask(task);
-        var hide = new MenuItem { Header = "从悬浮窗隐藏" };
-        hide.Click += (_, _) => _runtime.HideTaskFromWidget(task);
-        var delete = new MenuItem { Header = "删除" };
-        delete.Click += (_, _) => _runtime.DeleteTask(task);
-        menu.Items.Add(edit);
-        menu.Items.Add(hide);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(delete);
-        row.ContextMenu = menu;
-
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
-        var complete = new Button
-        {
-            Content = task.IsCompleted ? "✓" : "○",
-            MinHeight = 32, ToolTip = task.NextStep is { } step ? $"完成下一步：{step.Title}" : task.IsCompleted ? "重新打开事项" : "标记为完成（可撤销）",
-            FontSize = Math.Max(14, titleSize),
-            Foreground = TextOpacityBrush(accent),
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(0),
-            Cursor = Cursors.Hand,
-            VerticalAlignment = VerticalAlignment.Top
-        };
-        complete.Click += (_, e) =>
-        {
-            e.Handled = true;
-            if (task.NextStep is { } next) _runtime.SetChecklistDone(task, next, true);
-            else _runtime.ToggleTaskCompleted(task, !task.IsCompleted);
-        };
-        grid.Children.Add(complete);
-
-        var body = new StackPanel();
-        Grid.SetColumn(body, 1);
-        var title = new TextBlock
-        {
-            Text = task.NextStep?.Title ?? task.Title,
-            FontFamily = TypographySettings.Family(settings.TaskFontFamily),
-            FontSize = titleSize,
-            FontWeight = typography.FontWeight,
-            TextWrapping = TextWrapping.Wrap,
-            FontStyle = settings.TaskItalic ? FontStyles.Italic : FontStyles.Normal
-        };
-        title.SetResourceReference(TextBlock.ForegroundProperty, "TaskTextBrush");
-        if(dueHighlight){title.Foreground=new SolidColorBrush(reminderColor);title.FontWeight=FontWeights.Bold;}
-        body.Children.Add(title);
-        var context = new TextBlock
-        {
-            Text = $"{(task.NextStep is null ? "" : task.Title + "  ·  ")}{TaskContext(task)}  ·  {DueText(task)}{(task.IsCompleted ? "  ·  已完成" : blocked ? "  ·  受阻" : string.Empty)}",
-            FontFamily = TypographySettings.Family(settings.TaskFontFamily),
-            FontSize = Math.Max(11, titleSize - 2),
-            FontStyle = settings.TaskItalic ? FontStyles.Italic : FontStyles.Normal,
-            FontWeight = typography.FontWeight,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 3, 0, 0)
-        };
-        context.SetResourceReference(TextBlock.ForegroundProperty, "TaskMutedTextBrush");
-        body.Children.Add(context);
-
-        if (task.HasSteps || task.Progress > 0 || task.Status == TodoStatus.InProgress)
-        {
-            var progressGrid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
-            progressGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            progressGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
-            progressGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var progress = new ProgressBar
-            {
-                Style = (Style)FindResource("ThinProgress"),
-                Value = task.Progress,
-                Maximum = 100,
-                Foreground = new SolidColorBrush(accent),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            progressGrid.Children.Add(progress);
-            var percent = new TextBlock
-            {
-                Text = $"{task.Progress}%",
-                Foreground = TextOpacityBrush(accent),
-                FontSize = 9,
-                FontWeight = FontWeights.SemiBold,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(percent, 1);
-            progressGrid.Children.Add(percent);
-
-            if (task.HasSteps)
-            {
-                var steps = new StackPanel { Orientation = Orientation.Horizontal };
-                var previous = StepButton("‹", () => _runtime.AdjustTaskStep(task, -1));
-                var label = new TextBlock
-                {
-                    Text = task.StepText,
-                    FontSize = 9.5,
-                    FontWeight = FontWeights.SemiBold,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(3, 0, 3, 0),
-                    Cursor = Cursors.ScrollNS
-                };
-                label.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-                label.MouseWheel += (_, e) =>
-                {
-                    _runtime.AdjustTaskStep(task, e.Delta > 0 ? 1 : -1);
-                    e.Handled = true;
-                };
-                var next = StepButton("›", () => _runtime.AdjustTaskStep(task, 1));
-                steps.Children.Add(previous);
-                steps.Children.Add(label);
-                steps.Children.Add(next);
-                Grid.SetColumn(steps, 2);
-                progressGrid.Children.Add(steps);
-            }
-            body.Children.Add(progressGrid);
-        }
-
-        grid.Children.Add(body);
-        var actions = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(4, -3, 0, 0)
-        };
-        var inlineEdit = TaskActionButton("✎", "直接编辑事项");
-        inlineEdit.Click += (_, e) =>
-        {
-            e.Handled = true;
-            BeginInlineEdit(task);
-        };
-        var details = TaskActionButton("↗", "打开完整详情");
-        details.Click += (_, e) =>
-        {
-            e.Handled = true;
-            _runtime.OpenTaskInManagement(task);
-        };
-        actions.Children.Add(inlineEdit);
-        actions.Children.Add(details);
-        Grid.SetColumn(actions, 2);
-        grid.Children.Add(actions);
-        var bevel = new Border { BorderThickness = new Thickness(0, 1, 0, 0), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, -6, 0, 0), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top };
-        bevel.SetResourceReference(Border.BorderBrushProperty, "WidgetSheenBrush");
-        Grid.SetColumnSpan(bevel, 3);
-        grid.Children.Insert(0, bevel);
-        row.Child = grid;
-        return row;
-    }
-
-    private void BeginInlineEdit(TodoTask task)
-    {
-        if (_editingTaskId == task.Id) return;
-        _editingTaskId = task.Id;
-        _inlineTaskEditor = null;
-        Refresh();
+        foreach (var task in visible) AppendRow(task);
+        builder.Append("##");
+        foreach (var task in completedToday) AppendRow(task);
+        return builder.ToString();
     }
 
     private Border CreateInlineTaskEditor(TodoTask task)
@@ -1271,108 +969,6 @@ public partial class FloatingWidgetWindow : Window
             .FirstOrDefault(item => Equals(item.Tag, value));
     }
 
-    private Button TaskActionButton(string content, string toolTip)
-    {
-        var button = new Button
-        {
-            Content = content,
-            Width = 32,
-            Height = 32,
-            Padding = new Thickness(0),
-            Margin = new Thickness(1, 0, 0, 0),
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            FontSize = 13,
-            ToolTip = toolTip,
-            Cursor = Cursors.Hand
-        };
-        button.SetResourceReference(Control.ForegroundProperty, "MutedTextBrush");
-        System.Windows.Automation.AutomationProperties.SetName(button,toolTip);
-        return button;
-    }
-
-    private void SetWindowBrush(string key, Color color)
-    {
-        if (Resources[key] is SolidColorBrush brush && !brush.IsFrozen)
-        {
-            brush.Color = color;
-        }
-        else
-        {
-            // WPF styles can freeze brushes; dynamic resource consumers follow the replacement.
-            Resources[key] = new SolidColorBrush(color);
-        }
-    }
-
-    private SolidColorBrush TextOpacityBrush(Color color)
-    {
-        if (!_textOpacityBrushes.TryGetValue(color, out var brush))
-        {
-            brush = new SolidColorBrush(WithOpacity(color, _runtime.State.Settings.TextOpacityPercent));
-            _textOpacityBrushes.Add(color, brush);
-        }
-        return brush;
-    }
-
-    private static Color WithOpacity(Color color, int opacityPercent, double strength = 1)
-    {
-        var alpha = (byte)Math.Clamp(
-            Math.Round(color.A * Math.Clamp(opacityPercent, 0, 100) / 100.0 * Math.Clamp(strength, 0, 1)),
-            0,
-            255);
-        return Color.FromArgb(alpha, color.R, color.G, color.B);
-    }
-
-    private static string TaskContext(TodoTask task)
-    {
-        var labels = new List<string>(2);
-        if (!string.IsNullOrWhiteSpace(task.Project))
-        {
-            labels.Add(task.Project.Trim());
-        }
-        if (!string.IsNullOrWhiteSpace(task.Category)
-            && !labels.Contains(task.Category.Trim(), StringComparer.CurrentCultureIgnoreCase))
-        {
-            labels.Add(task.Category.Trim());
-        }
-        return labels.Count == 0 ? "收件箱" : string.Join(" / ", labels);
-    }
-
-    private Button StepButton(string text, Action action)
-    {
-        var button = new Button
-        {
-            Content = text,
-            FontSize = 14,
-            FontWeight = FontWeights.SemiBold,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(4, 0, 4, 0),
-            Cursor = Cursors.Hand
-        };
-        button.SetResourceReference(Control.ForegroundProperty, "MutedTextBrush");
-        button.Click += (_, e) =>
-        {
-            e.Handled = true;
-            action();
-        };
-        return button;
-    }
-
-    private static string DueText(TodoTask task)
-    {
-        if (!task.DueDate.HasValue) return "无截止";
-        var days = (task.DueDate.Value.Date - DateTime.Today).Days;
-        return days switch
-        {
-            < 0 => $"逾期 {Math.Abs(days)} 天",
-            0 => "今天截止",
-            1 => "明天截止",
-            < 7 => $"{days} 天后",
-            _ => task.DueDate.Value.ToString("M月d日")
-        };
-    }
-
     private void ToggleQuickAdd_Click(object sender, RoutedEventArgs e)
     {
         _returnCaptureFocus = null;
@@ -1542,24 +1138,6 @@ public partial class FloatingWidgetWindow : Window
         button.SetResourceReference(Control.ForegroundProperty, selected ? "WidgetDarkTextBrush" : "TextBrush");
         button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
     }
-
-    private void OpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_isInitializing) return;
-        _runtime.State.Settings.BackgroundOpacityPercent = (int)Math.Round(BackgroundOpacitySlider.Value);
-        _runtime.State.Settings.ContentOpacityPercent = (int)Math.Round(ContentOpacitySlider.Value);
-        _runtime.State.Settings.TextOpacityPercent = (int)Math.Round(TextOpacitySlider.Value);
-        BackgroundOpacityText.Text = $"{_runtime.State.Settings.BackgroundOpacityPercent}%";
-        ContentOpacityText.Text = $"{_runtime.State.Settings.ContentOpacityPercent}%";
-        TextOpacityText.Text = $"{_runtime.State.Settings.TextOpacityPercent}%";
-        ApplyVisualSettings();
-    }
-
-    private void OpacitySlider_DragCompleted(object sender, DragCompletedEventArgs e) => _runtime.PersistState();
-
-    private void OpacitySlider_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => _runtime.PersistState();
-
-    private void OpacitySlider_KeyUp(object sender, KeyEventArgs e) => _runtime.PersistState();
 
     private void SettingSelection_Changed(object sender, SelectionChangedEventArgs e)
     {
@@ -1733,6 +1311,7 @@ public partial class FloatingWidgetWindow : Window
         {
         _runtime.StateChanged -= Runtime_StateChanged;
         _runtime.SaveStatusChanged -= Runtime_SaveStatusChanged;
+        _runtime.FocusChanged -= Runtime_FocusChanged;
         }
     }
 }

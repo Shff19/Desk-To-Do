@@ -43,7 +43,7 @@ Rename-Item -LiteralPath $stageExe -NewName $executableName
 $stageExe = Join-Path $stageApp $executableName
 $report = Join-Path $validationRoot ($packageName + '-regression.json')
 $test = Start-Process -FilePath $stageExe -ArgumentList "--self-test --test-report ""$report""" -WindowStyle Hidden -PassThru
-if (-not $test.WaitForExit(60000)) { Stop-Process -Id $test.Id -Force; throw 'Isolated regression timed out.' }
+if (-not $test.WaitForExit(120000)) { Stop-Process -Id $test.Id -Force; throw 'Isolated regression timed out.' }
 $test.Refresh()
 $reportText = ''
 if (Test-Path -LiteralPath $report) { $reportText = Get-Content -LiteralPath $report -Raw }

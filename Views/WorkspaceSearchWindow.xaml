@@ -1,19 +1,21 @@
 <Window x:Class="DeskTodoWidget.Views.WorkspaceSearchWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="工作区查找" Width="510" Height="410" MinWidth="340" MinHeight="240"
+        Title="命令面板与工作区查找" Width="540" Height="440" MinWidth="360" MinHeight="260"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource AppBackgroundBrush}" Foreground="{DynamicResource TextBrush}"
         PreviewKeyDown="Window_KeyDown">
     <DockPanel Margin="16">
-        <TextBox x:Name="QueryBox" DockPanel.Dock="Top" MinHeight="36" Margin="0,0,0,8"
+        <TextBox x:Name="QueryBox" DockPanel.Dock="Top" MinHeight="38" Margin="0,0,0,8"
                  AutomationProperties.Name="工作区查找关键词" TextChanged="Query_Changed"
-                 ToolTip="输入关键词，可查项目、文件名、备注或具体子任务" />
-        <TextBlock x:Name="Hint" DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="{DynamicResource MutedTextBrush}" />
+                 ToolTip="直接输入关键词查找；输入「>」仅搜命令与主题；输入「+ 内容」快速新建待办" />
+        <TextBlock x:Name="Hint" DockPanel.Dock="Bottom" Margin="0,8,0,0" FontSize="11.5" TextWrapping="Wrap"
+                   Foreground="{DynamicResource MutedTextBrush}" />
         <ListBox x:Name="Results" DisplayMemberPath="Label" AutomationProperties.Name="分组查找结果"
                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling"
                  Background="{DynamicResource SurfaceStrongBrush}" Foreground="{DynamicResource TextBrush}"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" MouseDoubleClick="Results_DoubleClick">
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 SelectionChanged="Results_SelectionChanged" MouseDoubleClick="Results_DoubleClick">
             <ListBox.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate>
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}" Margin="5,8,0,2"/>
             </DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>

@@ -180,6 +180,7 @@ public sealed partial class AppRuntime : IDisposable
         }
 
         if (task.IsDeleted) { PermanentlyDeleteTask(task); return; }
+        EndFocusForTask(task.Id, discardUnflushed: false);
         task.DeletedAt = DateTime.Now;
         task.UpdatedAt = DateTime.Now;
         CloseTaskReminder(task.Id);
@@ -616,108 +617,6 @@ public sealed partial class AppRuntime : IDisposable
         _appliedResourceKey = key;
     }
 
-    public void PersistWidgetPosition(double left, double top, bool background = false)
-    {
-        State.Settings.WidgetLeft = left;
-        State.Settings.WidgetTop = top;
-        if (background) PersistStateBackground();
-        else PersistState();
-    }
-
-    public void PersistStateBackground()
-    {
-        if (_isExiting)
-        {
-            PersistState();
-            return;
-        }
-        State.Normalize();
-        byte[] snapshot;
-        try
-        {
-            snapshot = _store.SerializeSnapshot(State);
-        }
-        catch (Exception)
-        {
-            PersistState();
-            return;
-        }
-        lock (_backgroundSaveGate)
-        {
-            _backgroundSaveTask = _backgroundSaveTask.ContinueWith(_ =>
-            {
-                try
-                {
-                    _store.SaveSnapshot(snapshot);
-                    if (LastSaveError is not null)
-                    {
-                        RunOnUi(() =>
-                        {
-                            LastSaveError = null;
-                            _saveRetryTimer.Stop();
-                            SaveStatusChanged?.Invoke(this, EventArgs.Empty);
-                        });
-                    }
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    RunOnUi(() =>
-                    {
-                        var previousError = LastSaveError;
-                        LastSaveError = exception.Message;
-                        if (!_isExiting)
-                        {
-                            _saveRetryTimer.Start();
-                            if (previousError is null)
-                            {
-                                Notify("修改尚未保存", "写入本地数据失败。修改仍在内存中，程序将每 15 秒重试，请勿强制退出。");
-                            }
-                        }
-                        if (previousError != LastSaveError) SaveStatusChanged?.Invoke(this, EventArgs.Empty);
-                    });
-                }
-            }, TaskScheduler.Default);
-        }
-    }
-
-    private void WaitForBackgroundSave()
-    {
-        Task pending;
-        lock (_backgroundSaveGate) pending = _backgroundSaveTask;
-        try { pending.GetAwaiter().GetResult(); }
-        catch { }
-    }
-
-    public bool PersistState()
-    {
-        WaitForBackgroundSave();
-        var previousError = LastSaveError;
-        try
-        {
-            _store.Save(State);
-            LastSaveError = null;
-            _saveRetryTimer.Stop();
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            LastSaveError = exception.Message;
-            if (!_isExiting)
-            {
-                _saveRetryTimer.Start();
-                if (previousError is null)
-                {
-                    Notify("修改尚未保存", "写入本地数据失败。修改仍在内存中，程序将每 15 秒重试，请勿强制退出。");
-                }
-            }
-        }
-
-        if (previousError != LastSaveError)
-        {
-            SaveStatusChanged?.Invoke(this, EventArgs.Empty);
-        }
-        return !HasUnsavedChanges;
-    }
-
     public void HideNoteFromDesktop(StickyNote note)
     {
         note.DesktopVisible = false;
@@ -788,15 +687,6 @@ public sealed partial class AppRuntime : IDisposable
         }
     }
 
-    public bool TrySavePendingChanges()
-    {
-        foreach (var noteWindow in _noteWindows.Values.ToList())
-        {
-            noteWindow.FlushPendingChanges();
-        }
-        return PersistState();
-    }
-
     public void RequestExit()
     {
         if (!TrySavePendingChanges())
@@ -833,6 +723,7 @@ public sealed partial class AppRuntime : IDisposable
         SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
         SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
         _reminderTimer.Stop();
+        DisposeFocusTimer();
         _reminderPlayback.Dispose();
         _saveRetryTimer.Stop();
         foreach (var noteWindow in _noteWindows.Values.ToList())
@@ -890,92 +781,6 @@ public sealed partial class AppRuntime : IDisposable
         dialog.Topmost = WidgetWindow?.IsVisible == true && WidgetWindow.Topmost;
     }
 
-    private void CreateTrayIcon()
-    {
-        _trayIcon = new Forms.NotifyIcon
-        {
-            Text = "Desk Todo",
-            Visible = false
-        };
-
-        _trayMenu = new Forms.ContextMenuStrip
-        {
-            Font = new Drawing.Font("Microsoft YaHei UI", 9.5F),
-            AutoSize = true
-        };
-        _trayMenu.Items.Add("打开管理面板", null, (_, _) => RunOnUi(ShowManagementWindow));
-        _trayMenu.Items.Add("显示 / 隐藏悬浮窗", null, (_, _) => RunOnUi(ToggleWidget));
-        _trayMenu.Items.Add("＋ 新建待办", null, (_, _) => RunOnUi(CreateTask));
-        _trayMenu.Items.Add("＋ 新建便签", null, (_, _) => RunOnUi(CreateNote));
-        var reminderItem = _trayMenu.Items.Add("待处理提醒", null, (_, _) => RunOnUi(() => PresentReminders()));
-        _trayMenu.Items.Add(new Forms.ToolStripSeparator());
-        _trayMenu.Items.Add("外观与显示…", null, (_, _) => RunOnUi(OpenAppearanceSettings));
-        var topmostItem = new Forms.ToolStripMenuItem("始终置顶", null, (_, _) => RunOnUi(ToggleAlwaysOnTop));
-        _trayMenu.Items.Add(topmostItem);
-        var startupItem = new Forms.ToolStripMenuItem("开机启动", null, (_, _) => RunOnUi(ToggleStartWithWindows));
-        _trayMenu.Items.Add(startupItem);
-        _trayMenu.Items.Add("备份与恢复…", null, (_, _) => RunOnUi(ShowDataTools));
-        var retryItem = _trayMenu.Items.Add("重试保存", null, (_, _) => RunOnUi(() => PersistState()));
-        _trayMenu.Items.Add("重置字体与透明度", null, (_, _) => RunOnUi(RestoreReadableAppearance));
-        _trayMenu.Items.Add(new Forms.ToolStripSeparator());
-        _trayMenu.Items.Add("退出Desk Todo", null, (_, _) => RunOnUi(() => ConfirmAndRequestExit()));
-        _trayMenu.Opening += (_, _) => { topmostItem.Checked = State.Settings.WidgetAlwaysOnTop; startupItem.Checked = State.Settings.StartWithWindows;
-            retryItem.Visible = HasUnsavedChanges; reminderItem.Visible = State.ReminderInbox.Count > 0;
-            reminderItem.Text = $"待处理提醒（{State.ReminderInbox.Count}）"; RefreshTrayAppearance(); };
-        _trayIcon.ContextMenuStrip = _trayMenu;
-        _trayIcon.DoubleClick += (_, _) => RunOnUi(ShowManagementWindow);
-        _trayIcon.BalloonTipClicked += (_, _) => RunOnUi(() => { if (State.ReminderInbox.Count > 0) PresentReminders(); else ShowManagementWindow(); });
-        RefreshTrayAppearance(force: true);
-        _trayIcon.Visible = true;
-    }
-
-    private void RefreshTrayAppearance(bool force = false)
-    {
-        if (_trayIcon is null)
-        {
-            return;
-        }
-
-        var settings = State.Settings;
-        var trayText = $"桌面待办 · {State.Tasks.Count(t => !t.IsDeleted && !t.IsCompleted)} 项未完成";
-        _trayIcon.Text = trayText.Length <= 63 ? trayText : trayText[..63];
-        var appearanceKey = $"{settings.WidgetTheme}|{settings.WidgetTextColor}|{settings.WidgetCustomTextColor}|{settings.MenuTextColor}|{settings.MenuFontFamily}|{settings.MenuFontSize}|{settings.MenuBold}|{settings.MenuItalic}";
-        if (!force && string.Equals(_trayAppearanceKey, appearanceKey, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        var theme = WidgetThemeCatalog.GetTheme(settings.WidgetTheme);
-        var selectedMenu = WidgetThemeCatalog.TryNormalizeTextColor(settings.MenuTextColor, out _, out var selectedMenuColor) ? selectedMenuColor : System.Windows.Media.Color.FromRgb(36,52,75);
-        var text = new WidgetTextDefinition(selectedMenu,selectedMenu,selectedMenu);
-        var icon = AppIconFactory.CreateTrayIcon(theme, text.Primary);
-        _trayIcon.Icon = icon;
-        _trayAppIcon?.Dispose();
-        _trayAppIcon = icon;
-
-        if (_trayMenu is not null)
-        {
-            var menuColor = WidgetThemeCatalog.TryNormalizeTextColor(settings.MenuTextColor, out _, out var chosen) ? chosen : System.Windows.Media.Color.FromRgb(36, 52, 75);
-            AppIconFactory.ApplyTrayMenuTheme(_trayMenu, theme, new(menuColor, menuColor, menuColor));
-            var oldFont = _trayMenu.Font;
-            _trayMenu.Font = new Drawing.Font(TypographySettings.Family(settings.MenuFontFamily).Source.Split(',')[0], (float)TypographySettings.Size(settings.MenuFontSize),
-                (settings.MenuBold ? Drawing.FontStyle.Bold : Drawing.FontStyle.Regular) | (settings.MenuItalic ? Drawing.FontStyle.Italic : Drawing.FontStyle.Regular), Drawing.GraphicsUnit.Pixel);
-            if (!ReferenceEquals(oldFont, Forms.Control.DefaultFont)) oldFont.Dispose();
-        }
-
-        var windowIcon = AppIconFactory.CreateWindowIcon(theme, text.Primary);
-        if (ManagementWindow is not null)
-        {
-            ManagementWindow.Icon = windowIcon;
-        }
-        if (WidgetWindow is not null)
-        {
-            WidgetWindow.Icon = windowIcon;
-        }
-
-        _trayAppearanceKey = appearanceKey;
-    }
-
     private void CheckReminders()
     {
         UpdateReminderHighlights();
@@ -1021,18 +826,6 @@ public sealed partial class AppRuntime : IDisposable
     }
 
     public void StopReminder() => _reminderPlayback.Stop();
-
-    private void Notify(string title, string message)
-    {
-        try
-        {
-            _trayIcon?.ShowBalloonTip(8000, title, message, Forms.ToolTipIcon.Info);
-        }
-        catch
-        {
-            // The task remains visible in the widget even when Windows suppresses a balloon notification.
-        }
-    }
 
     private void RunOnUi(Action action)
     {

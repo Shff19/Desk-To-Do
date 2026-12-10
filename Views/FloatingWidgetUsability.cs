@@ -40,6 +40,7 @@ public partial class FloatingWidgetWindow
     public void DiscardEditorsForRestore()
     {
         _draftTimer.Stop(); _editingTaskId = null; _inlineTaskEditor = null; _quickOpen = false;
+        _taskListRenderSignature = string.Empty;
         _returnCaptureFocus = null;
         _restoringDraft = true; QuickTitleBox.Clear(); QuickProjectBox.Clear(); QuickSourceBox.Clear(); _restoringDraft = false;
     }

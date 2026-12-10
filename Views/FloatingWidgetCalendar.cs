@@ -53,6 +53,9 @@ public partial class FloatingWidgetWindow
         TaskListScroll.ScrollToTop();
     }
 
+    internal void ToggleCalendarModeFromCommand()
+        => SetCalendarMode(!CalendarEnabled, CurrentCalendarView);
+
     private void CalendarMode_Click(object sender, RoutedEventArgs e)
         => SetCalendarMode(!CalendarEnabled, CurrentCalendarView);
 

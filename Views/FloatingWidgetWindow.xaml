@@ -411,6 +411,27 @@
                 </StackPanel></Border>
             </Grid>
 
+            <Border x:Name="FocusBar" Visibility="Collapsed" Background="{DynamicResource WidgetPanelBrush}" BorderBrush="{DynamicResource WidgetBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="9,6" Margin="0,5,0,4">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                        <Button x:Name="FocusClockButton" Style="{StaticResource PanelButton}" Padding="7,3" Margin="0,0,4,0" FontFamily="Consolas, Microsoft YaHei UI" FontWeight="SemiBold" FontSize="12" Click="FocusClock_Click" ToolTip="点击切换专注时长预设或正计时" AutomationProperties.Name="专注计时时长" />
+                        <Button x:Name="FocusPauseButton" Style="{StaticResource PanelButton}" Padding="7,3" Margin="0,0,4,0" FontSize="11" Click="FocusPause_Click" AutomationProperties.Name="暂停或继续专注">暂停</Button>
+                        <Button x:Name="FocusCompleteButton" Style="{StaticResource PanelButton}" Padding="6,3" Margin="0,0,4,0" FontSize="11" Click="FocusComplete_Click" ToolTip="保存耗时并完成当前待办" AutomationProperties.Name="完成当前专注待办">✓</Button>
+                        <Button x:Name="FocusStopButton" Style="{StaticResource PanelButton}" Padding="6,3" Margin="0" FontSize="11" Click="FocusStop_Click" ToolTip="停止专注并保存已计时长" AutomationProperties.Name="停止专注">■</Button>
+                    </StackPanel>
+                    <Ellipse x:Name="FocusIndicator" DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center" />
+                    <StackPanel VerticalAlignment="Center">
+                        <Button x:Name="FocusTitleButton" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Left" Cursor="Hand" Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource MenuFontFamily}" FontSize="12" FontWeight="SemiBold" Click="FocusTitle_Click" AutomationProperties.Name="当前专注待办">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <TextBlock Text="{TemplateBinding Content}" TextTrimming="CharacterEllipsis" Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" />
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                        <TextBlock x:Name="FocusMetaText" FontFamily="{DynamicResource MenuFontFamily}" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
             <Border x:Name="NoticePanel" Visibility="Collapsed" Background="{DynamicResource WidgetPanelBrush}" CornerRadius="8" Padding="8" Margin="0,4,0,4"><StackPanel><TextBlock x:Name="NoticeText" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" /><WrapPanel Margin="0,5,0,0"><Button x:Name="NoticeUndo" Style="{StaticResource PanelButton}" Click="UndoNotice_Click">撤销完成</Button><Button x:Name="NoticeView" Style="{StaticResource PanelButton}" Click="ViewNotice_Click">查看此项</Button><Button Style="{StaticResource PanelButton}" Click="DismissNotice_Click">收起提示</Button></WrapPanel></StackPanel></Border>
             <Button x:Name="ResumeDraftButton" Style="{StaticResource PanelButton}" Visibility="Collapsed" Click="ResumeDraft_Click" HorizontalAlignment="Left" Margin="0,3,0,3">继续编辑草稿…</Button><TextBlock x:Name="DraftHint" Visibility="Collapsed" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" FontSize="10" />
             <Border x:Name="SaveWarningPanel" Visibility="Collapsed" Background="{DynamicResource WidgetPanelBrush}" BorderBrush="#FFCF7180" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,6,0,6">
