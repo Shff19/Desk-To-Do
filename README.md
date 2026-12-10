@@ -4,9 +4,17 @@ Windows 10/11 x64、本地优先的桌面悬浮待办。默认只显示紧凑待
 
 ## 启动
 
-双击 `启动桌面待办助手.cmd`。当前源码版本为 **2.25.0**，构建后的原生入口为 `release/native/DeskTodoWidget-2.25.0.exe`。原生包采用单文件压缩发布（自带 .NET 10 运行时）；启动器会识别已发布的最高版本，也兼容旧版入口。
+双击 `启动桌面待办助手.cmd`。当前源码版本为 **2.26.0**，构建后的原生入口为 `release/native/DeskTodoWidget-2.26.0.exe`。原生包采用单文件压缩发布（自带 .NET 10 运行时）；启动器会识别已发布的最高版本，也兼容旧版入口。
 
-便携版构建到 `release/portable/DeskTodoWidget-2.25.0.exe`，可直接复制到其他 Windows x64 电脑，将个人数据存到 EXE 旁的 `Data` 目录。若本机已安装 .NET 10 Desktop Runtime，还可通过 `.\build-native.ps1 -FrameworkDependent` 构建轻量单文件版（输出至 `release/native-lite/`）。分享时只分享程序和说明，不要包含自己的 Data。
+便携版构建到 `release/portable/DeskTodoWidget-2.26.0.exe`，可直接复制到其他 Windows x64 电脑，将个人数据存到 EXE 旁的 `Data` 目录。若本机已安装 .NET 10 Desktop Runtime，还可通过 `.\build-native.ps1 -FrameworkDependent` 构建轻量单文件版（输出至 `release/native-lite/`）。分享时只分享程序和说明，不要包含自己的 Data。
+
+## 2.26.0 检查与修复（2026-12-10）
+
+保持数据格式版本 **5**、枚举契约、`RepeatAnchorDay` 重复锚定及离线本地优先边界不变，全部功能从头独立实现：
+
+- **轻量专注计时与单任务耗时记录**：未完成待办行右侧新增 `▶ / ⏸` 快捷入口（右键菜单与详情窗口亦支持「专注 25m / 正计时 / 清零耗时」）。计时开始后悬浮窗顶部展开紧凑专注条（空闲时完全隐藏、零高度占用、零后台定时器唤醒），支持点击时钟切换 `15 / 25 / 45 分钟` 倒计时或正计时，采用 UTC 墙钟锚定防漂移；暂停、切换任务、完成、软删除或退出时自动落盘增量至可选字段 `trackedSeconds`（0 值省略序列化；重复生成的下一期自动归零；倒计时跨休眠超时按目标时长封顶），单次满 1 分钟写入活动历史。
+- **Ctrl+K 命令面板升级**：在既有分组工作区查找基础上新增相关度打分（精确匹配 > 前缀 > 边界 > 子串 > 英文有序子序列，支持多词空格 AND 查询）、循环方向键选择与前缀路由：`>`（或全角 `＞`）仅筛命令与主题，`+ 内容`（或全角 `＋`）及无命中回退项可直接按快记语法创建待办；选中未完成待办支持 `Shift+Enter` 直接完成、`Alt+Enter` 直接开启 25 分钟专注；托盘菜单同步提供「命令面板 (Ctrl+K)…」与当前专注暂停/继续入口。
+- **模块解耦与任务列表渲染缓存**：将 [AppRuntime.cs](Services/AppRuntime.cs) 中的持久化队列与托盘集成拆出至 `Services/PersistenceRuntime.cs` 与 `Services/TrayIntegrationRuntime.cs`，新增 `Services/FocusSessionRuntime.cs`；将 [FloatingWidgetWindow.xaml.cs](Views/FloatingWidgetWindow.xaml.cs) 中的视觉主题与待办行构建拆出至 `Views/FloatingWidgetVisuals.cs`、`Views/FloatingWidgetTaskRow.cs` 与 `Views/FloatingWidgetFocus.cs`；为 `RefreshTasks()` 增加渲染签名缓存，无关状态提示与每秒专注跳动均不再重建待办行视觉树。
 
 ## 2.25.0 检查与修复（2026-12-09）
 

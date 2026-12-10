@@ -36,6 +36,7 @@ internal static partial class RegressionValidation
         AuditRegression.Run(directory);
         JobRegression.Run(directory);
         RunPlanningChecks(directory);
+        FocusAndPaletteRegression.Run(directory);
     }
 
     private static void RunCalendarChecks(string directory)

@@ -27,6 +27,10 @@ public sealed partial class AppRuntime
 
     public void CommitTaskChange(TodoTask task, bool wasCompleted, string action)
     {
+        if (!wasCompleted && task.IsCompleted)
+        {
+            EndFocusForTask(task.Id, discardUnflushed: false);
+        }
         task.UpdatedAt = DateTime.Now;
         if (!wasCompleted && task.IsCompleted)
         {
@@ -52,6 +56,7 @@ public sealed partial class AppRuntime
     {
         if (ThemedMessageBox.Show($"永久删除“{task.Title}”？可从本地备份恢复。", "永久删除", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         RecordActivity(task, "永久删除");
+        EndFocusForTask(task.Id, discardUnflushed: true);
         State.Tasks.Remove(task); State.InlineDrafts.Remove(task.Id);
         _undoStack.RemoveAll(entry => entry.CompletionTaskId == task.Id);
         if (_detailWindows.TryGetValue(task.Id, out var window)) window.Close();
@@ -166,7 +171,7 @@ public sealed partial class AppRuntime
         next.Plan = null;
         next.NeedsTriage = false;
         next.Status = TodoStatus.NotStarted; next.CompletedAt = null; next.BeforeCompletion = null;
-        next.Progress = 0; next.StepCurrent = 0; next.ReminderSent = false;
+        next.Progress = 0; next.StepCurrent = 0; next.ReminderSent = false; next.TrackedSeconds = 0;
         // DeletedAt is inert today (every completion path guards IsDeleted) but clearing it keeps
         // the clone from ever carrying a recycle-bin timestamp into a fresh occurrence.
         next.DeletedAt = null; next.RepeatAnchorDay = anchorDay;

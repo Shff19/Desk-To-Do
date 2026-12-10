@@ -12,6 +12,7 @@ public sealed class TaskDetailsWindow : Window
     private readonly TodoTask _task;
     private readonly StackPanel _body = new() { Margin = new Thickness(20) };
     private readonly TextBox _newItem = new() { MinHeight = 38, ToolTip = "输入子任务，按 Enter 添加", Margin = new Thickness(0, 4, 0, 8) };
+    private TextBlock? _focusStatusText;
     private bool _refreshing;
 
     public TaskDetailsWindow(AppRuntime runtime, TodoTask task)
@@ -29,11 +30,41 @@ public sealed class TaskDetailsWindow : Window
         _newItem.KeyDown += (_, e) => { if (e.Key == Key.Enter && !string.IsNullOrWhiteSpace(_newItem.Text)) { var title = _newItem.Text; _newItem.Clear(); runtime.AddChecklistItem(task, title); e.Handled = true; } };
         Loaded += (_, _) => { DesktopLayout.FitDialog(this); Refresh(); };
         runtime.StateChanged += RuntimeChanged;
-        Closed += (_, _) => runtime.StateChanged -= RuntimeChanged;
+        runtime.FocusChanged += RuntimeFocusChanged;
+        Closed += (_, _) =>
+        {
+            runtime.StateChanged -= RuntimeChanged;
+            runtime.FocusChanged -= RuntimeFocusChanged;
+        };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }
 
     private void RuntimeChanged(object? sender, EventArgs e) => Refresh();
+    private void RuntimeFocusChanged(object? sender, EventArgs e)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(UpdateFocusStatusText);
+            return;
+        }
+        UpdateFocusStatusText();
+    }
+
+    private void UpdateFocusStatusText()
+    {
+        if (_focusStatusText is null) return;
+        var isFocused = _runtime.FocusedTaskId == _task.Id;
+        var liveSeconds = _runtime.GetLiveTrackedSeconds(_task);
+        var total = liveSeconds > 0 ? FocusDuration.FormatCompact(liveSeconds) : "尚未记录";
+        if (!isFocused)
+        {
+            _focusStatusText.Text = $"专注耗时：累计 {total}";
+            return;
+        }
+        var state = _runtime.IsFocusRunning ? "计时中" : "已暂停";
+        var clock = FocusDuration.FormatClock(_runtime.FocusDisplaySeconds);
+        _focusStatusText.Text = $"专注耗时：{state}（{(_runtime.FocusIsCountdown ? clock : "+" + clock)}） · 累计 {total}";
+    }
     private static TextBlock Text(string value, double size = 13, bool muted = false)
     {
         var block = new TextBlock { Text = value, FontSize = size, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
@@ -51,6 +82,7 @@ public sealed class TaskDetailsWindow : Window
         try
         {
             _body.Children.Clear();
+            _focusStatusText = null;
             _body.Children.Add(Text(_task.Title, 22));
             _body.Children.Add(Text($"{_task.StatusText} · {_task.Progress}% · {_task.PriorityText}优先级", 12, true));
             var actions = new WrapPanel(); _body.Children.Add(actions);
@@ -65,6 +97,7 @@ public sealed class TaskDetailsWindow : Window
             _body.Children.Add(Text("提醒：" + _task.ReminderText, 12, true));
             if (!string.IsNullOrWhiteSpace(_task.Project + _task.Category)) _body.Children.Add(Text($"项目：{_task.Project}    类别：{_task.Category}", 12, true));
             if (_task.CompletedAt.HasValue) _body.Children.Add(Text($"完成于 {_task.CompletedAt:yyyy/M/d HH:mm}", 12, true));
+            if (_task.IsCompleted && _task.TrackedSeconds > 0) _body.Children.Add(Text($"累计专注：{_task.TrackedTimeText}", 12, true));
             if (_task.DeletedAt.HasValue) _body.Children.Add(Text($"移入回收站于 {_task.DeletedAt:yyyy/M/d HH:mm}", 12, true));
             if (!string.IsNullOrWhiteSpace(_task.Notes)) _body.Children.Add(Text(_task.Notes));
             if (ShortcutTarget.TryCaptureSource(_task.SourceTarget, out var source))
@@ -76,6 +109,27 @@ public sealed class TaskDetailsWindow : Window
 
             if (!_task.IsCompleted && !_task.IsDeleted)
             {
+                _focusStatusText = Text(string.Empty, 13);
+                UpdateFocusStatusText();
+                _body.Children.Add(_focusStatusText);
+                var focusButtons = new WrapPanel();
+                var isFocused = _runtime.FocusedTaskId == _task.Id;
+                if (isFocused)
+                {
+                    focusButtons.Children.Add(ActionButton(_runtime.IsFocusRunning ? "暂停专注" : "继续专注", () => _runtime.ToggleFocusPause()));
+                    focusButtons.Children.Add(ActionButton("结束并保存", () => _runtime.StopFocus()));
+                }
+                else
+                {
+                    focusButtons.Children.Add(ActionButton("专注 25m", () => _runtime.StartFocus(_task, 25)));
+                    focusButtons.Children.Add(ActionButton("正计时", () => _runtime.StartFocus(_task, null)));
+                }
+                if (_task.TrackedSeconds > 0 || isFocused)
+                {
+                    focusButtons.Children.Add(ActionButton("清零耗时", () => _runtime.ResetTaskTrackedTime(_task)));
+                }
+                _body.Children.Add(focusButtons);
+
                 var plan = _task.Plan;
                 _body.Children.Add(Text(plan is null ? "工作计划：尚未安排" : $"工作计划：{plan.Date:M/d} · {plan.TimeLabel}", 13));
                 var planning = new WrapPanel();

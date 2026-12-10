@@ -36,6 +36,7 @@ public sealed class TodoTask : ObservableObject, IJsonOnDeserializing, IJsonOnDe
     private TodoPriority _priority = TodoPriority.Normal;
     private bool _showOnWidget = true;
     private bool _reminderSent;
+    private int _trackedSeconds;
     private DateTime _createdAt = DateTime.Now;
     private DateTime _updatedAt = DateTime.Now;
 
@@ -233,6 +234,23 @@ public sealed class TodoTask : ObservableObject, IJsonOnDeserializing, IJsonOnDe
         set => SetField(ref _reminderSent, value);
     }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int TrackedSeconds
+    {
+        get => _trackedSeconds;
+        set
+        {
+            var normalized = Math.Max(0, value);
+            if (SetField(ref _trackedSeconds, normalized))
+            {
+                OnPropertyChanged(nameof(TrackedTimeText));
+            }
+        }
+    }
+
+    [JsonIgnore]
+    public string TrackedTimeText => Services.FocusDuration.FormatCompact(_trackedSeconds);
+
     public DateTime CreatedAt
     {
         get => _createdAt;
@@ -325,6 +343,7 @@ public sealed class TodoTask : ObservableObject, IJsonOnDeserializing, IJsonOnDe
             Priority = Priority,
             ShowOnWidget = ShowOnWidget,
             ReminderSent = ReminderSent,
+            TrackedSeconds = TrackedSeconds,
             CreatedAt = CreatedAt,
             UpdatedAt = UpdatedAt
         };
@@ -352,6 +371,7 @@ public sealed class TodoTask : ObservableObject, IJsonOnDeserializing, IJsonOnDe
         Priority = other.Priority;
         ShowOnWidget = other.ShowOnWidget;
         ReminderSent = other.ReminderSent;
+        TrackedSeconds = Math.Max(TrackedSeconds, other.TrackedSeconds);
         UpdatedAt = DateTime.Now;
     }
 
@@ -471,6 +491,7 @@ public sealed class TodoTask : ObservableObject, IJsonOnDeserializing, IJsonOnDe
         StepCurrent = StepTotal == 0 ? 0 : Math.Clamp(StepCurrent, 0, StepTotal);
         RepeatAnchorDay = Math.Clamp(RepeatAnchorDay, 0, 31);
         RepeatAnchorMonth = Math.Clamp(RepeatAnchorMonth, 0, 12);
+        TrackedSeconds = Math.Max(0, TrackedSeconds);
         if (StepTotal > 0)
         {
             Progress = (int)Math.Round(StepCurrent * 100.0 / StepTotal);
