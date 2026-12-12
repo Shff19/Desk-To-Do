@@ -23,7 +23,12 @@ public partial class MainWindow : Window
         WorkspaceSearchWindow.Bind(this, runtime);
         InitializeJobWorkbench();
         ThemedWindows.Prepare(this);
-        Loaded += (_, _) => { DesktopLayout.FitDialog(this); RefreshAll(); };
+        Loaded += (_, _) => DesktopLayout.FitDialog(this);
+        IsVisibleChanged += (_, _) => { if (IsVisible) RefreshAll(); };
+        WorkspaceTabs.SelectionChanged += (_, e) =>
+        {
+            if (IsVisible && e.OriginalSource == WorkspaceTabs) RefreshSelectedTab();
+        };
         _runtime.StateChanged += Runtime_StateChanged;
         _runtime.SaveStatusChanged += Runtime_SaveStatusChanged;
         Runtime_SaveStatusChanged(this, EventArgs.Empty);
@@ -77,19 +82,32 @@ public partial class MainWindow : Window
 
     private void RefreshAll()
     {
-        WidgetThemeCatalog.ApplyApplicationResources(
-            _runtime.State.Settings.WidgetTheme,
-            _runtime.State.Settings.WidgetTextColor,
-            _runtime.State.Settings.WidgetCustomTextColor);
-        TypographySettings.Apply(_runtime.State.Settings);
-        RefreshFilterChoices();
-        RefreshTaskList();
+        if (!IsVisible) return;
+        _runtime.ApplyResourcesIfChanged();
+        RefreshSelectedTab();
         RefreshDashboard();
-        RefreshNotes();
-        RefreshShortcuts();
-        RefreshJobWorkbench();
-        ActivityList.ItemsSource = _runtime.State.TaskActivities.OrderByDescending(item => item.Timestamp).Take(500).ToList();
         DataLocationText.Text = _runtime.DataFilePath;
+    }
+
+    private void RefreshSelectedTab()
+    {
+        switch (WorkspaceTabs.SelectedIndex)
+        {
+            case 0:
+                RefreshFilterChoices();
+                RefreshTaskList();
+                break;
+            case 1:
+                RefreshNotes();
+                RefreshShortcuts();
+                break;
+            case 2:
+                ActivityList.ItemsSource = _runtime.State.TaskActivities.OrderByDescending(item => item.Timestamp).Take(500).ToList();
+                break;
+            case 3:
+                RefreshJobWorkbench();
+                break;
+        }
     }
 
     private void RefreshFilterChoices()
@@ -145,10 +163,7 @@ public partial class MainWindow : Window
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            query = query.Where(task => Contains(task.Title, search)
-                                        || Contains(task.Project, search)
-                                        || Contains(task.Category, search)
-                                        || Contains(task.Notes, search));
+            query = query.Where(task => TaskQueryService.MatchesQuery(task, search));
         }
 
         var tasks = TaskQueryService.Sort(query, _currentView == "myday" ? "plan" : _runtime.State.Settings.TaskSort).ToList();
@@ -296,9 +311,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private static bool Contains(string value, string search)
-        => value.Contains(search, StringComparison.CurrentCultureIgnoreCase);
-
     private TodoTask? SelectedTask => TaskGrid.SelectedItem as TodoTask;
     private StickyNote? SelectedNote => NoteList.SelectedItem as StickyNote;
 
@@ -339,17 +351,18 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F)
+        var search = JobWorkbenchTab.IsSelected ? _jobSearchBox : WorkspaceTabs.SelectedIndex == 0 ? SearchBox : null;
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F && search is not null)
         {
-            SearchBox.Focus();
-            SearchBox.SelectAll();
+            search.Focus();
+            search.SelectAll();
             e.Handled = true;
             return;
         }
 
-        if (e.Key == Key.Escape && !string.IsNullOrWhiteSpace(SearchBox.Text))
+        if (e.Key == Key.Escape && search is { Text.Length: > 0 })
         {
-            SearchBox.Clear();
+            search.Clear();
             e.Handled = true;
         }
     }

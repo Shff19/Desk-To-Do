@@ -15,6 +15,8 @@ public partial class StickyNoteWindow : Window
     private readonly DispatcherTimer _positionSaveTimer;
     private bool _closingForRuntime;
     private bool _isInitializing = true;
+    private bool _contentPending;
+    private (WidgetThemeDefinition Theme, string Color, int Opacity)? _appearance;
 
     public StickyNoteWindow(AppRuntime runtime, StickyNote note)
     {
@@ -48,17 +50,17 @@ public partial class StickyNoteWindow : Window
     public void RefreshFromNote()
     {
         var settings = _runtime.State.Settings;
-        WidgetThemeCatalog.ApplyApplicationResources(
-            settings.WidgetTheme,
-            settings.WidgetTextColor,
-            settings.WidgetCustomTextColor);
-        TypographySettings.Apply(settings);
+        _runtime.ApplyResourcesIfChanged();
         TitleText.Text = _note.Title;
-        if (!ContentBox.IsKeyboardFocusWithin)
+        if (!_contentPending && ContentBox.Text != _note.Content)
         {
             ContentBox.Text = _note.Content;
         }
         Topmost = _runtime.ShouldNoteBeTopmost(_note);
+        var theme = WidgetThemeCatalog.GetTheme(settings.WidgetTheme);
+        var appearance = (theme, _note.Color, settings.BackgroundOpacityPercent);
+        if (_appearance == appearance) return;
+        _appearance = appearance;
         Color noteColor;
         try
         {
@@ -69,7 +71,6 @@ public partial class StickyNoteWindow : Window
             noteColor = (Color)ColorConverter.ConvertFromString("#FFF4B8")!;
         }
 
-        var theme = WidgetThemeCatalog.GetTheme(settings.WidgetTheme);
         var background = (LinearGradientBrush)CreateGlassNoteBrush(noteColor, theme);
         var alpha = (byte)Math.Round(settings.BackgroundOpacityPercent * 255.0 / 100);
         foreach (var stop in background.GradientStops) stop.Color = Color.FromArgb(alpha, stop.Color.R, stop.Color.G, stop.Color.B);
@@ -154,10 +155,9 @@ public partial class StickyNoteWindow : Window
 
     private void ContentBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
-        if (_isInitializing)
-        {
-            return;
-        }
+        if (_isInitializing) return;
+        _contentPending = ContentBox.Text != _note.Content;
+        if (!_contentPending) return;
 
         _positionSaveTimer.Stop();
         _positionSaveTimer.Start();
@@ -180,11 +180,14 @@ public partial class StickyNoteWindow : Window
 
     public void FlushPendingChanges()
     {
+        if (CapturePendingChanges()) _runtime.PersistState();
+    }
+
+    internal bool CapturePendingChanges()
+    {
         _positionSaveTimer.Stop();
-        if (!_isInitializing)
-        {
-            _runtime.PersistNoteLayout(_note, Left, Top, Width, Height, ContentBox.Text);
-        }
+        _contentPending = false;
+        return !_isInitializing && AppRuntime.CaptureNoteLayout(_note, Left, Top, Width, Height, ContentBox.Text);
     }
 
     private void CommitContent()
@@ -194,13 +197,14 @@ public partial class StickyNoteWindow : Window
             return;
         }
 
+        _contentPending = false;
         _runtime.UpdateNoteContent(_note, ContentBox.Text);
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        _positionSaveTimer.Stop();
-        FlushPendingChanges();
+        if (_runtime.IsExiting) CapturePendingChanges();
+        else FlushPendingChanges();
         if (!_closingForRuntime && !_runtime.IsExiting)
         {
             e.Cancel = true;

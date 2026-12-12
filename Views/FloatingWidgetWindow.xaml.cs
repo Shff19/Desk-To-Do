@@ -35,7 +35,6 @@ public partial class FloatingWidgetWindow : Window
     private string _widgetSearch = string.Empty;
     private int _listVisibleLimit = 12;
     private string _lastVisualAppearanceKey = string.Empty;
-    private string _taskListRenderSignature = string.Empty;
 
     public FloatingWidgetWindow(AppRuntime runtime)
     {
@@ -62,6 +61,7 @@ public partial class FloatingWidgetWindow : Window
         ContentOpacitySlider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(OpacitySlider_DragCompleted));
         TextOpacitySlider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(OpacitySlider_DragCompleted));
         _runtime.StateChanged += Runtime_StateChanged;
+        _runtime.NoticeChanged += RefreshNotice;
         _runtime.SaveStatusChanged += Runtime_SaveStatusChanged;
         _runtime.FocusChanged += Runtime_FocusChanged;
         Runtime_SaveStatusChanged(this, EventArgs.Empty);
@@ -214,19 +214,21 @@ public partial class FloatingWidgetWindow : Window
     private void RefreshProjectChoices()
     {
         var selected = _runtime.State.Settings.WidgetProjectFilter;
-        ProjectBox.Items.Clear();
-        ProjectBox.Items.Add(new ComboBoxItem { Content = "全部项目", Tag = string.Empty });
-        foreach (var project in _runtime.GetProjects())
+        var projects = _runtime.GetProjects();
+        if (ProjectBox.Items.Count != projects.Count + 1
+            || !ProjectBox.Items.Cast<ComboBoxItem>().Skip(1).Select(item => item.Tag as string).SequenceEqual(projects))
         {
-            ProjectBox.Items.Add(new ComboBoxItem { Content = project, Tag = project });
+            ProjectBox.Items.Clear();
+            ProjectBox.Items.Add(new ComboBoxItem { Content = "全部项目", Tag = string.Empty });
+            foreach (var project in projects)
+                ProjectBox.Items.Add(new ComboBoxItem { Content = project, Tag = project });
         }
 
-        SelectChoice(ProjectBox, selected);
-        if (ProjectBox.SelectedIndex < 0)
+        if (!projects.Contains(selected, StringComparer.OrdinalIgnoreCase))
         {
-            _runtime.State.Settings.WidgetProjectFilter = string.Empty;
-            ProjectBox.SelectedIndex = 0;
+            selected = _runtime.State.Settings.WidgetProjectFilter = string.Empty;
         }
+        SelectChoice(ProjectBox, selected);
     }
 
     private static void SelectChoice(ComboBox box, string value)
@@ -263,7 +265,7 @@ public partial class FloatingWidgetWindow : Window
 
         foreach (var shortcut in ordered)
         {
-            BackupShortcutPanel.Children.Add(CreateShortcutButton(shortcut, favorite: favorites.Contains(shortcut), expanded: true));
+            BackupShortcutPanel.Children.Add(CreateShortcutButton(shortcut, favorite: favoriteSet.Contains(shortcut.Id), expanded: true));
         }
 
         if (_runtime.State.Shortcuts.Count == 0)
@@ -290,10 +292,12 @@ public partial class FloatingWidgetWindow : Window
         var settings = _runtime.State.Settings;
         if (settings.FavoriteShortcutIds.Count > 0 || settings.ShortcutsInitialized)
         {
+            if (settings.FavoriteShortcutIds.Count == 0) return [];
+            var byId = new Dictionary<Guid, QuickShortcut>();
+            foreach (var shortcut in _runtime.State.Shortcuts) byId.TryAdd(shortcut.Id, shortcut);
             return settings.FavoriteShortcutIds
-                .Select(id => _runtime.State.Shortcuts.FirstOrDefault(item => item.Id == id))
-                .Where(item => item is not null)
-                .Cast<QuickShortcut>()
+                .Select(id => byId.GetValueOrDefault(id))
+                .OfType<QuickShortcut>()
                 .ToList();
         }
 
@@ -369,7 +373,9 @@ public partial class FloatingWidgetWindow : Window
         var limit = CalendarEnabled ? _calendarVisibleLimit : _listVisibleLimit;
         var ordered = CalendarEnabled ? candidates.OrderBy(task => TaskExport.DateOf(task) ?? DateTime.MaxValue).ThenBy(task => task.IsCompleted).ThenBy(task => task.Title) : SortTasks(candidates);
         var visible = ordered.Take(limit).ToList();
-        var editingTask = _runtime.State.Tasks.FirstOrDefault(task => task.Id == _editingTaskId && !task.IsDeleted);
+        var editingTask = _editingTaskId is { } editingId
+            ? _runtime.State.Tasks.FirstOrDefault(task => task.Id == editingId && !task.IsDeleted)
+            : null;
         if (editingTask is null)
         {
             _editingTaskId = null;
@@ -391,68 +397,22 @@ public partial class FloatingWidgetWindow : Window
         }
 
         var completedToday = CompletedToday();
-        var signature = BuildTaskListSignature(visible, completedToday, editingTask is not null && _inlineTaskEditor is not null);
-        if (!string.Equals(_taskListRenderSignature, signature, StringComparison.Ordinal))
-        {
-            _taskListRenderSignature = signature;
-            // Do not detach the editor: its controls also hold selection, undo and unfinished date input.
-            for (var index = TaskPanel.Children.Count - 1; index >= 0; index--)
-            {
-                if (!ReferenceEquals(TaskPanel.Children[index], _inlineTaskEditor))
-                {
-                    TaskPanel.Children.RemoveAt(index);
-                }
-            }
-            for (var index = 0; index < visible.Count; index++)
-            {
-                var task = visible[index];
-                if (task.Id != _editingTaskId)
-                {
-                    TaskPanel.Children.Insert(index, CreateTaskRow(task));
-                }
-                else if (_inlineTaskEditor is not null && !TaskPanel.Children.Contains(_inlineTaskEditor))
-                {
-                    TaskPanel.Children.Insert(index, _inlineTaskEditor);
-                }
-            }
-
-            if (completedToday.Count > 0)
-            {
-                var header = new TextBlock
-                {
-                    Text = $"今日已完成 · {completedToday.Count}",
-                    FontSize = 12,
-                    Margin = new Thickness(2, 10, 0, 2)
-                };
-                header.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush");
-                TaskPanel.Children.Add(header);
-                foreach (var finished in completedToday)
-                {
-                    if (finished.Id == _editingTaskId)
-                    {
-                        continue;
-                    }
-
-                    TaskPanel.Children.Add(CreateTaskRow(finished));
-                }
-            }
-        }
+        RenderTaskRows(visible, completedToday, editingTask);
 
         EmptyState.Visibility = visible.Count == 0 && completedToday.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Content = string.IsNullOrWhiteSpace(_widgetSearch) ? "＋ 暂无事项" : "没有匹配的待办";
         RefreshDayActions();
         if (IsMyDay) EmptyState.Visibility = Visibility.Collapsed;
-        var remaining = candidates.Count - visible.Count(candidates.Contains);
+        var remaining = candidates.Count - visible.Count;
+        if (editingTask is not null && !candidates.Contains(editingTask)) remaining++;
         MoreTasksButton.Visibility = remaining > 0 ? Visibility.Visible : Visibility.Collapsed;
         MoreTasksButton.Content = remaining > 0 ? $"继续显示（还有 {remaining} 项）" : string.Empty;
     }
 
     private void RefreshWidgetSummary(IReadOnlyCollection<TodoTask> candidates)
     {
-        var activeTasks = _runtime.State.Tasks
-            .Where(task => !task.IsDeleted && !task.IsCompleted && task.ShowOnWidget)
-            .ToList();
-        var overdue = activeTasks.Count(task => task.IsOverdue);
+        if (CalendarEnabled || !_runtime.State.Settings.WidgetSummaryVisible) return;
+        var overdue = _runtime.State.Tasks.Count(task => task.ShowOnWidget && task.IsOverdue);
         var viewLabel = _runtime.State.Settings.WidgetView switch
         {
             "myday" => "我的今天",
@@ -512,45 +472,6 @@ public partial class FloatingWidgetWindow : Window
     private IEnumerable<TodoTask> SortTasks(IEnumerable<TodoTask> tasks)
     {
         return TaskQueryService.Sort(tasks, IsMyDay ? "plan" : _runtime.State.Settings.TaskSort);
-    }
-
-    private string BuildTaskListSignature(IReadOnlyList<TodoTask> visible, IReadOnlyList<TodoTask> completedToday, bool hasInlineEditor)
-    {
-        var settings = _runtime.State.Settings;
-        var now = DateTime.Now;
-        var isDark = WidgetThemeCatalog.GetTheme(settings.WidgetTheme).Dark;
-        var builder = new System.Text.StringBuilder(256);
-        builder.Append(now.Date.Ticks).Append('|')
-            .Append(isDark).Append('|')
-            .Append(settings.TaskFontFamily).Append('|').Append(settings.TaskFontSize).Append('|')
-            .Append(settings.TaskBold).Append('|').Append(settings.TaskItalic).Append('|')
-            .Append(settings.Reminders.Highlight).Append('|').Append(settings.Reminders.HighlightColor).Append('|')
-            .Append(_editingTaskId).Append('|').Append(hasInlineEditor).Append('|')
-            .Append(_runtime.FocusedTaskId).Append('|').Append(_runtime.IsFocusRunning).Append('|');
-        void AppendRow(TodoTask task)
-        {
-            var dueHighlight = settings.Reminders.Highlight && ReminderSchedule.IsDue(task, settings.Reminders, now);
-            builder.Append(task.Id).Append(':')
-                .Append(task.Title).Append(':')
-                .Append(task.Project).Append(':')
-                .Append(task.Category).Append(':')
-                .Append(task.DueDate?.Ticks ?? -1).Append(':')
-                .Append(task.StartDate?.Ticks ?? -1).Append(':')
-                .Append(task.ReminderAt?.Ticks ?? -1).Append(':')
-                .Append((int)task.Status).Append(':')
-                .Append((int)task.Priority).Append(':')
-                .Append(task.Progress).Append(':')
-                .Append(task.StepCurrent).Append('/').Append(task.StepTotal).Append(':')
-                .Append(task.NextStep?.Id).Append(':').Append(task.NextStep?.Title).Append(':')
-                .Append(task.TrackedSeconds).Append(':')
-                .Append(task.Plan?.Date.Ticks ?? -1).Append(':').Append(task.Plan?.StartMinute).Append(':')
-                .Append(task.NeedsTriage).Append(':')
-                .Append(dueHighlight).Append(';');
-        }
-        foreach (var task in visible) AppendRow(task);
-        builder.Append("##");
-        foreach (var task in completedToday) AppendRow(task);
-        return builder.ToString();
     }
 
     private Border CreateInlineTaskEditor(TodoTask task)
@@ -1190,7 +1111,7 @@ public partial class FloatingWidgetWindow : Window
             return;
         }
 
-        _widgetSearch = WidgetSearchBox.Text;
+        _widgetSearch = WidgetSearchBox.Text.Trim();
         _listVisibleLimit = 12;
         RefreshTasks();
     }
@@ -1309,9 +1230,10 @@ public partial class FloatingWidgetWindow : Window
         }
         else
         {
-        _runtime.StateChanged -= Runtime_StateChanged;
-        _runtime.SaveStatusChanged -= Runtime_SaveStatusChanged;
-        _runtime.FocusChanged -= Runtime_FocusChanged;
+            _runtime.StateChanged -= Runtime_StateChanged;
+            _runtime.NoticeChanged -= RefreshNotice;
+            _runtime.SaveStatusChanged -= Runtime_SaveStatusChanged;
+            _runtime.FocusChanged -= Runtime_FocusChanged;
         }
     }
 }

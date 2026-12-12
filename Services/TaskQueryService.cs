@@ -56,9 +56,11 @@ public static class TaskQueryService
             return true;
         }
 
-        return task.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-               || task.Project.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-               || task.Category.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-               || task.Notes.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+        const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
+        if (task.Title.Contains(query, comparison) || task.Project.Contains(query, comparison)
+            || task.Category.Contains(query, comparison) || task.Notes.Contains(query, comparison)) return true;
+        foreach (var item in task.Checklist)
+            if (item.Title.Contains(query, comparison)) return true;
+        return false;
     }
 }

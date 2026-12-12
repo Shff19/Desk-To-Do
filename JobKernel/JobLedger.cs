@@ -29,16 +29,21 @@ public sealed record JobLedgerRow(
 public static class JobLedger
 {
     public static IReadOnlyList<JobLedgerRow> Build(IReadOnlyList<Job> jobs, IReadOnlyList<JobEvent> events, DateTime today)
+        => Build(jobs, events, [], today, out _);
+
+    public static IReadOnlyList<JobLedgerRow> Build(IReadOnlyList<Job> jobs, IReadOnlyList<JobEvent> events,
+        IReadOnlyList<IntakeItem> intake, DateTime today, out ExceptionStripModel strip)
     {
         today = today.Date;
-        var strip = ExceptionStripCalculator.Build(jobs, events, [], today);
+        var byJob = ExceptionStripCalculator.IndexEvents(events);
+        strip = ExceptionStripCalculator.BuildIndexed(jobs, byJob, intake, today);
         var exceptionByJob = strip.Rows.ToDictionary(row => row.JobId);
         var rows = new List<JobLedgerRow>();
 
         foreach (var job in jobs)
         {
             if (job is null) continue;
-            var jobEvents = events.Where(item => item is not null && item.JobId == job.Id).OrderBy(item => item.At).ToList();
+            var jobEvents = byJob[job.Id].OrderBy(item => item.At).ToList();
             var missing = JobPhase.EffectiveMissingFiles(job, jobEvents);
             var received = JobPhase.EffectiveReceivedFiles(job, jobEvents);
             var landing = JobPhase.LandingEvent(jobEvents, job.Id);
@@ -173,8 +178,7 @@ public static class JobLedger
         DateTime today)
     {
         today = today.Date;
-        var strip = ExceptionStripCalculator.Build(jobs, events, intake, today);
-        var ledger = Build(jobs, events, today);
+        var ledger = Build(jobs, events, intake, today, out var strip);
         var pending = intake.Where(item => item is not null && item.Disposition == IntakeDisposition.PendingConfirmation).ToList();
         var unrecognized = intake.Where(item => item is not null && item.Disposition == IntakeDisposition.Unrecognized).ToList();
 

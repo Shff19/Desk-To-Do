@@ -1,5 +1,16 @@
 # 桌面待办助手 · 修改历史
 
+## 2026-12-12 · 2.26.1 · 保存可靠性、提醒与专注计时修复、查找和作业台提速
+
+- **保存与恢复**（`Services/PersistenceRuntime.cs`、`Services/AppRuntime.cs`、`Services/DataToolsRuntime.cs`）：后台串行写入只保留一份待写快照，异步通知界面，按写入序号丢弃旧结果；同步保存不再与界面反馈互等。导入成功只刷新界面，避免再次轮换前一版备份。实例激活改用事件等待，独立运行时跳过注册和开机启动同步。
+- **便签与退出**（`Views/StickyNoteWindow.xaml.cs`、`Views/FloatingWidgetUsability.cs`）：区分未提交的本地输入和模型回填，复用外观资源。收集草稿、窗口位置、便签内容和布局后统一保存。主动退出与资源释放共用一次最终写入。
+- **专注计时**（`Services/FocusSessionRuntime.cs`）：每段以倒计时剩余秒数为上限，保存时保留不足一秒的余量。退出写入失败时继续当前专注并回退临时历史，重试成功仅记录一次。
+- **提醒**（`Services/ActionableReminders.cs`、`Views/ReminderCenterWindow.cs`、`Views/FloatingWidgetVisuals.cs`）：区分提前提醒与截止提醒；已打开的提醒列表按待处理任务更新，全部处理后关闭。改善深色高亮对比度，分离文字和内容透明度，按系统实际主题刷新。
+- **查找与界面**（`Services/WorkspaceSearch.cs`、`Services/TaskQueryService.cs`、`Views/FloatingWidgetTaskRow.cs`、`Views/MainWindow.xaml.cs`）：命令面板拆词一次，按原始标题和相关度排序；两处待办查找均覆盖子任务。提示栏独立刷新，待办按对象及显示字段复用控件，已完成标题用删除线表示。管理台延迟刷新隐藏页签。
+- **作业计算与显示**（`JobKernel/ExceptionStrip.cs`、`JobKernel/JobLedger.cs`、`Views/MainWindowJobs.cs`、`Views/FloatingWidgetJobs.cs`）：共享事件索引和例外计算结果，保留冲突优先级及同组首个碰撞对象；筛选时复用台账卡片，悬浮窗跳过隐藏的作业区域。
+- **构建溯源**（`build-native.ps1`）：源码哈希列表排除子项目的 `bin/`、`obj/` 编译输出与还原缓存，避免同一份源码的记录受本机构建路径和历史产物影响。
+- **验证**：作业内核检查及 Windows `--self-test` 50 项通过，包含文件占用、失败重试、便签编辑保护、延迟计时、提醒与控件复用。见[测试方法和前后对比](docs/optimization-review-2.26.1.md)。
+
 ## 2026-12-10 · 2.26.0 · 轻量专注计时、Ctrl+K 命令面板升级与模块解耦
 
 - **轻量专注计时与耗时记录（`Models/TodoTask.cs`、`Services/FocusSessionRuntime.cs`、`Views/FloatingWidgetFocus.cs`、`Views/FloatingWidgetWindow.xaml`、`Views/TaskDetailsWindow.cs`）**：

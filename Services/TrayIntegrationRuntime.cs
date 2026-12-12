@@ -24,12 +24,7 @@ public sealed partial class AppRuntime
         {
             var owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(window => window.IsActive)
                 ?? (WidgetWindow?.IsVisible == true ? WidgetWindow : ManagementWindow);
-            if (owner is null)
-            {
-                SetWidgetVisibility(true);
-                owner = WidgetWindow;
-            }
-            if (owner is not null) ShowWorkspaceSearch(owner);
+            ShowWorkspaceSearch(owner);
         }));
         _trayMenu.Items.Add("显示 / 隐藏悬浮窗", null, (_, _) => RunOnUi(ToggleWidget));
         _trayMenu.Items.Add("＋ 新建待办", null, (_, _) => RunOnUi(CreateTask));
@@ -101,7 +96,7 @@ public sealed partial class AppRuntime
         }
 
         var theme = WidgetThemeCatalog.GetTheme(settings.WidgetTheme);
-        var selectedMenu = WidgetThemeCatalog.TryNormalizeTextColor(settings.MenuTextColor, out _, out var selectedMenuColor) ? selectedMenuColor : System.Windows.Media.Color.FromRgb(36, 52, 75);
+        var selectedMenu = TypographySettings.MenuColor(settings);
         var text = new WidgetTextDefinition(selectedMenu, selectedMenu, selectedMenu);
         var icon = AppIconFactory.CreateTrayIcon(theme, text.Primary);
         _trayIcon.Icon = icon;
@@ -110,8 +105,7 @@ public sealed partial class AppRuntime
 
         if (_trayMenu is not null)
         {
-            var menuColor = WidgetThemeCatalog.TryNormalizeTextColor(settings.MenuTextColor, out _, out var chosen) ? chosen : System.Windows.Media.Color.FromRgb(36, 52, 75);
-            AppIconFactory.ApplyTrayMenuTheme(_trayMenu, theme, new(menuColor, menuColor, menuColor));
+            AppIconFactory.ApplyTrayMenuTheme(_trayMenu, theme, text);
             var oldFont = _trayMenu.Font;
             _trayMenu.Font = new Drawing.Font(TypographySettings.Family(settings.MenuFontFamily).Source.Split(',')[0], (float)TypographySettings.Size(settings.MenuFontSize),
                 (settings.MenuBold ? Drawing.FontStyle.Bold : Drawing.FontStyle.Regular) | (settings.MenuItalic ? Drawing.FontStyle.Italic : Drawing.FontStyle.Regular), Drawing.GraphicsUnit.Pixel);

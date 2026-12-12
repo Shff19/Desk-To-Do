@@ -8,6 +8,7 @@ public sealed partial class AppRuntime
 {
     public string Notice { get; private set; } = "";
     public Guid? NoticeTaskId { get; private set; }
+    internal event EventHandler? NoticeChanged;
     public bool CanUndoCompletion
     {
         get
@@ -21,7 +22,7 @@ public sealed partial class AppRuntime
     public void Announce(string message, Guid? taskId = null)
     {
         Notice = message; NoticeTaskId = taskId;
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        NoticeChanged?.Invoke(this, EventArgs.Empty);
     }
     public void TrackCompletion(TodoTask task)
     {

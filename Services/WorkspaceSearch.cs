@@ -12,21 +12,19 @@ internal sealed record WorkspaceHit(
     Action? CompleteAction = null,
     Action? FocusAction = null)
 {
-    internal bool Matches(string query) => PaletteMatcher.Score(Label, Keywords, query) >= 0;
+    // The displayed label may include status, the parent title or elapsed time.
+    internal string? Title { get; init; }
 }
 
 internal static class PaletteMatcher
 {
-    internal static int Score(string label, string keywords, string query)
+    internal static int Score(WorkspaceHit hit, string query, string[] tokens)
     {
-        var trimmed = (query ?? string.Empty).Trim();
-        if (trimmed.Length == 0) return 0;
-
-        var tokens = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (string.Equals(hit.Title ?? hit.Label, query, StringComparison.OrdinalIgnoreCase)) return 120 * tokens.Length;
         var total = 0;
         foreach (var token in tokens)
         {
-            var rank = ScoreToken(label, keywords, token);
+            var rank = ScoreToken(hit.Label, hit.Keywords, token);
             if (rank < 0) return -1;
             total += rank;
         }
@@ -35,10 +33,8 @@ internal static class PaletteMatcher
 
     private static int ScoreToken(string label, string keywords, string token)
     {
-        if (string.Equals(label, token, StringComparison.CurrentCultureIgnoreCase)) return 120;
-        if (label.StartsWith(token, StringComparison.CurrentCultureIgnoreCase)) return 90;
-
-        var labelIndex = label.IndexOf(token, StringComparison.CurrentCultureIgnoreCase);
+        var labelIndex = label.IndexOf(token, StringComparison.OrdinalIgnoreCase);
+        if (labelIndex == 0) return 90;
         if (labelIndex > 0)
         {
             return IsBoundary(label[labelIndex - 1]) ? 70 : 50;
@@ -46,7 +42,7 @@ internal static class PaletteMatcher
 
         if (!string.IsNullOrEmpty(keywords))
         {
-            var keyIndex = keywords.IndexOf(token, StringComparison.CurrentCultureIgnoreCase);
+            var keyIndex = keywords.IndexOf(token, StringComparison.OrdinalIgnoreCase);
             if (keyIndex >= 0)
             {
                 return keyIndex == 0 || keywords[keyIndex - 1] is '\n' or ' ' ? 35 : 25;
@@ -105,26 +101,24 @@ internal static class PaletteQuery
             trimmed = trimmed[1..].Trim();
         }
 
-        var groupOrder = new Dictionary<string, int>(StringComparer.Ordinal);
-        var scored = new List<(WorkspaceHit Hit, int GroupIndex, int Score, int Order)>(entries.Count);
+        if (trimmed.Length == 0)
+            return commandsOnly ? entries.Where(hit => hit.Group is "操作" or "主题").ToList() : entries.ToList();
+
+        var tokens = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var scored = new List<(WorkspaceHit Hit, int Score, int Order)>();
         for (var i = 0; i < entries.Count; i++)
         {
             var hit = entries[i];
             if (commandsOnly && hit.Group is not ("操作" or "主题")) continue;
-            var score = PaletteMatcher.Score(hit.Label, hit.Keywords, trimmed);
+            var score = PaletteMatcher.Score(hit, trimmed, tokens);
             if (score < 0) continue;
-            if (!groupOrder.TryGetValue(hit.Group, out var groupIndex))
-            {
-                groupIndex = groupOrder.Count;
-                groupOrder[hit.Group] = groupIndex;
-            }
-            scored.Add((hit, groupIndex, score, i));
+            scored.Add((hit, score, i));
         }
 
+        // ListCollectionView groups in order of first appearance. Rank before grouping so
+        // an exact task match wins over e.g. a command that only contains the search term.
         scored.Sort(static (left, right) =>
         {
-            var groupCmp = left.GroupIndex.CompareTo(right.GroupIndex);
-            if (groupCmp != 0) return groupCmp;
             var scoreCmp = right.Score.CompareTo(left.Score);
             return scoreCmp != 0 ? scoreCmp : left.Order.CompareTo(right.Order);
         });
@@ -140,12 +134,14 @@ internal static class PaletteQuery
 
 public sealed partial class AppRuntime
 {
-    internal void ShowWorkspaceSearch(Window owner)
+    internal void ShowWorkspaceSearch(Window? owner)
     {
+        if (owner?.IsVisible != true) owner = null;
         var dialog = new WorkspaceSearchWindow(BuildSearchEntries(), QuickAddFromPalette)
         {
             Owner = owner,
-            Topmost = owner.Topmost || (WidgetWindow?.IsVisible == true && WidgetWindow.Topmost)
+            WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner,
+            Topmost = owner?.Topmost == true || (WidgetWindow?.IsVisible == true && WidgetWindow.Topmost)
         };
         if (dialog.ShowDialog() == true) dialog.ChosenAction?.Invoke();
     }
@@ -212,10 +208,10 @@ public sealed partial class AppRuntime
                 string.Join('\n', task.Project, task.Category, task.Notes, task.SourceTarget),
                 () => OpenSearchTask(taskId, null),
                 completeAction,
-                focusAction));
+                focusAction) { Title = task.Title });
             foreach (var step in task.Checklist)
                 entries.Add(new("子任务", $"{step.Title} · {task.Title}" + (step.Done ? " · 已完成" : ""),
-                    task.Project, () => OpenSearchTask(taskId, step.Id)));
+                    task.Project, () => OpenSearchTask(taskId, step.Id)) { Title = step.Title });
         }
         var eventsByJob = State.Events.ToLookup(e => e.JobId);
         foreach (var job in State.Jobs)

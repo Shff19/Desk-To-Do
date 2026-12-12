@@ -74,7 +74,10 @@ $sourceFiles = @(Get-ChildItem -LiteralPath $projectRoot -File | Where-Object { 
 foreach ($folder in @('JobKernel','JobKernel.Tests','Models','Services','Views','Properties','TestData','Assets','docs')) {
     $folderPath = Join-Path $projectRoot $folder
     if (Test-Path -LiteralPath $folderPath) {
-        $sourceFiles += Get-ChildItem -LiteralPath $folderPath -File -Recurse
+        # Nested .NET projects generate binaries and machine-specific restore files during publish.
+        $sourceFiles += Get-ChildItem -LiteralPath $folderPath -File -Recurse | Where-Object {
+            $_.FullName.Substring($folderPath.Length + 1) -notmatch '^(bin|obj)[\\/]'
+        }
     }
 }
 $sourceHashes = @($sourceFiles | Sort-Object FullName | ForEach-Object { [ordered]@{ path=$_.FullName.Substring($projectRoot.Length + 1); sha256=(Get-FileHash -LiteralPath $_.FullName).Hash } })

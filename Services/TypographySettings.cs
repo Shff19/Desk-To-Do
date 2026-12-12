@@ -14,12 +14,16 @@ public static class TypographySettings
     }
     public static FontFamily Family(string? value) => new(string.IsNullOrWhiteSpace(value) ? DefaultFontFamily : value);
     public static double Size(double value) => double.IsFinite(value) ? Math.Clamp(value, 10, 24) : 14;
+    internal static Color MenuColor(WidgetSettings settings)
+    {
+        var menuColor = WidgetThemeCatalog.TryNormalizeTextColor(settings.MenuTextColor, out var normalized, out _) ? normalized : "#24344B";
+        var menuKey = WidgetThemeCatalog.ReadableTextKey(settings.WidgetTheme, "custom", menuColor);
+        return WidgetThemeCatalog.GetText(menuKey, menuColor).Primary;
+    }
     public static void Apply(WidgetSettings settings)
     {
         var r = Application.Current.Resources;
-        var menuColor = WidgetThemeCatalog.TryNormalizeTextColor(settings.MenuTextColor, out var normalized, out _) ? normalized : "#24344B";
-        var menuKey = WidgetThemeCatalog.ReadableTextKey(settings.WidgetTheme, "custom", menuColor);
-        var menu = WidgetThemeCatalog.GetText(menuKey, menuColor).Primary;
+        var menu = MenuColor(settings);
         r["TextBrush"] = new SolidColorBrush(menu);
         r["MenuTextBrush"] = new SolidColorBrush(menu);
         r["MutedTextBrush"] = new SolidColorBrush(menu);

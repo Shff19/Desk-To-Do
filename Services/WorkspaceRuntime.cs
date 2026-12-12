@@ -76,6 +76,7 @@ public sealed partial class AppRuntime
     {
         PushUndo(action, label);
         Notice = label + " · 可撤销";
+        NoticeTaskId = null;
     }
     public void UndoLastAction()
     {

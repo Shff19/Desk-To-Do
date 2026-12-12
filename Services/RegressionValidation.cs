@@ -26,6 +26,7 @@ internal static partial class RegressionValidation
         RunModelChecks(directory);
         WorkspaceRegression.Run(directory);
         RunPersistenceChecks(directory);
+        RunBackgroundSaveChecks(directory);
         RunUsabilityChecks(directory);
         RunUiChecks(directory);
         RunCalendarChecks(directory);
@@ -328,6 +329,36 @@ internal static partial class RegressionValidation
         task.Status=TodoStatus.Completed;Check(!ReminderSchedule.NeedsDelivery(task,state,after.AddDays(1)),"Completed tasks must not alert.");
         task.Status=TodoStatus.NotStarted;state.Settings.Reminders.Enabled=false;Check(!ReminderSchedule.NeedsDelivery(task,state,after.AddDays(1)),"Disabled date reminders must not alert.");
         state.Settings.Reminders.Enabled=true;task.DueDate=null;Check(!ReminderSchedule.NeedsDelivery(task,state,after.AddDays(1)),"Undated tasks must not alert.");
+
+        using var runtime = new AppRuntime(new AppDataStore(Path.Combine(directory, "early-snooze.json")), false);
+        var early = new TodoTask { Title = "提前提醒", DueDate = DateTime.Today.AddDays(2), ReminderAt = DateTime.Now.AddMinutes(-2) };
+        runtime.State.Tasks.Add(early);
+        runtime.State.ReminderInbox.Add(early.Id);
+        var deadline = ReminderSchedule.DueAt(early, runtime.State.Settings.Reminders)!.Value;
+        runtime.SnoozeTaskUntil(early, DateTime.Now.AddMinutes(10));
+        Check(ReminderSchedule.NeedsDelivery(early, runtime.State, deadline),
+            "Snoozing an early reminder must not consume a later independent deadline alert.");
+        runtime.SnoozeTaskUntil(early, deadline.AddHours(1));
+        Check(!ReminderSchedule.NeedsDelivery(early, runtime.State, deadline),
+            "A snooze that crosses the deadline must prevent an earlier duplicate alert.");
+        var first = new TodoTask { Title = "已提醒", ReminderAt = DateTime.Now.AddMinutes(-1) };
+        var second = new TodoTask { Title = "后续提醒" };
+        runtime.State.Tasks.Add(first);
+        runtime.State.Tasks.Add(second);
+        Call(runtime, "CheckReminders");
+        var center = Field<ReminderCenterWindow>(runtime, "_reminderCenter");
+        Check(center.IsVisible && first.ReminderSent && runtime.State.ReminderInbox.SequenceEqual([first.Id]),
+            "The first delivered reminder must be visible and recorded.");
+        var firstLabel = Descendants(center).OfType<TextBlock>().Single(t => t.Text == first.Title);
+        runtime.SaveAndRefresh();
+        Check(Descendants(center).Contains(firstLabel), "Unrelated changes should preserve existing reminder controls.");
+        second.ReminderAt = DateTime.Now.AddMinutes(-1);
+        Call(runtime, "CheckReminders");
+        Check(second.ReminderSent && Descendants(center).OfType<TextBlock>().Any(t => t.Text == second.Title)
+            && runtime.State.ReminderInbox.SequenceEqual([first.Id, second.Id]), "New alerts must join an already open inbox exactly once.");
+        runtime.DismissTaskReminder(first);
+        runtime.ToggleTaskCompleted(second, true);
+        Check(runtime.State.ReminderInbox.Count == 0 && !center.IsVisible, "The last reminder action must close the empty inbox.");
     }
 
     private static void RunUsabilityChecks(string directory)
@@ -500,6 +531,58 @@ internal static partial class RegressionValidation
         Check(File.ReadAllText(longPath) == "{broken", "Backup failure altered the original data.");
     }
 
+    private static void RunBackgroundSaveChecks(string directory)
+    {
+        var store = new AppDataStore(Path.Combine(directory, "background-save.json"));
+        using var runtime = new AppRuntime(store, listenForActivation: false);
+        runtime.State.Tasks.Add(new TodoTask { Title = "original" });
+        Check(runtime.PersistState(), "Background save setup failed.");
+        var retry = Field<DispatcherTimer>(runtime, "_saveRetryTimer");
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        var reportedOnUi = true;
+        runtime.SaveStatusChanged += (_, _) => reportedOnUi &= dispatcher.CheckAccess();
+
+        void WaitForWriter()
+        {
+            // Simulate a synchronous save/exit on the STA. The writer cannot require a UI callback to finish.
+            var writer = Field<System.Threading.Tasks.Task>(runtime, "_backgroundSaveTask");
+            var finished = writer.Wait(TimeSpan.FromSeconds(5));
+            if (!finished) DrainDispatcher();
+            Check(finished, "Background disk I/O waited for a blocked UI dispatcher.");
+        }
+
+        using (var locked = new FileStream(store.DataFilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            runtime.PersistWidgetPosition(110, 220, background: true);
+            WaitForWriter();
+            DrainDispatcher();
+            Check(runtime.HasUnsavedChanges && retry.IsEnabled, "Background failures must schedule a visible retry.");
+        }
+        runtime.PersistWidgetPosition(120, 230, background: true);
+        WaitForWriter();
+        using (var locked = new FileStream(store.DataFilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            runtime.State.Tasks[0].Title = "pending";
+            Check(!runtime.PersistState(), "A failed explicit save must remain pending.");
+            DrainDispatcher();
+            Check(runtime.HasUnsavedChanges && retry.IsEnabled, "A stale background success suppressed a newer failure.");
+            runtime.PersistStateBackground();
+            WaitForWriter();
+        }
+        runtime.State.Tasks[0].Title = "latest";
+        Check(runtime.TrySavePendingChanges(), "Explicit save after unlocking failed.");
+        DrainDispatcher();
+        Check(!runtime.HasUnsavedChanges && !retry.IsEnabled && reportedOnUi && store.Load().Tasks.Single().Title == "latest",
+            "A late failure must not replace the latest save result or notify controls from a worker thread.");
+
+        for (var i = 0; i < 12; i++) runtime.PersistWidgetPosition(200 + i, 310 + i, background: true);
+        WaitForWriter();
+        DrainDispatcher();
+        var saved = store.Load();
+        Check(saved.Settings.WidgetLeft == 211 && saved.Settings.WidgetTop == 321 && saved.Tasks.Single().Title == "latest",
+            "A burst of position saves must leave the newest complete snapshot on disk.");
+    }
+
     private static void RunUiChecks(string directory)
     {
         var application = Application.Current;
@@ -534,6 +617,17 @@ internal static partial class RegressionValidation
             widget.Show();
             DrainDispatcher();
             var grid = Named<DataGrid>(main, "TaskGrid");
+            var previousItems = grid.ItemsSource;
+            main.Hide();
+            var backgroundTask = new TodoTask { Title = "hidden management update", DueDate = today };
+            runtime.State.Tasks.Add(backgroundTask);
+            runtime.SaveAndRefresh();
+            Check(ReferenceEquals(previousItems, grid.ItemsSource), "A hidden workbench should defer refreshing its lists.");
+            main.Show();
+            DrainDispatcher();
+            Check(grid.Items.Contains(backgroundTask), "Showing the workbench must pick up changes made while hidden.");
+            runtime.State.Tasks.Remove(backgroundTask);
+            runtime.SaveAndRefresh();
             Check(main.WindowStyle == WindowStyle.None && main.AllowsTransparency, "Management window must use a transparent themed titlebar.");
             var windowCount = application.Windows.Count;
             runtime.ShowTaskCalendar(); DrainDispatcher();
@@ -828,7 +922,28 @@ internal static partial class RegressionValidation
             Check(savedNote.Content == "content before debounce" && savedNote.HasSavedPosition
                 && !Field<DispatcherTimer>(noteWindow, "_positionSaveTimer").IsEnabled,
                 "Flushing a note must save pending content and layout together without waiting for debounce.");
-            widget.Left += 1; // Leave a pending position save so cleanup also exercises the live timer path.
+            runtime.State.Notes.Add(new StickyNote { Title = "second note", DesktopVisible = true, PinOnTop = false });
+            runtime.RefreshDesktopNotes();
+            DrainDispatcher();
+            var secondWindow = application.Windows.OfType<StickyNoteWindow>().Single(w => w != noteWindow);
+            runtime.PersistState();
+            var oldBytes = File.ReadAllBytes(runtime.DataFilePath);
+            Named<TextBox>(noteWindow, "ContentBox").Text = "first unsaved edit";
+            Named<TextBox>(secondWindow, "ContentBox").Text = "second unsaved edit";
+            var noteSurface = Named<Border>(noteWindow, "Surface").Background;
+            runtime.RefreshDesktopNotes();
+            Check(Named<TextBox>(noteWindow, "ContentBox").Text == "first unsaved edit"
+                && Named<TextBox>(secondWindow, "ContentBox").Text == "second unsaved edit",
+                "A refresh before the debounce fires must not discard local note edits.");
+            Check(ReferenceEquals(noteSurface, Named<Border>(noteWindow, "Surface").Background),
+                "An unchanged note should not rebuild its background on refresh.");
+            Check(runtime.TrySavePendingChanges() && File.ReadAllBytes(runtime.DataFilePath + ".previous.json").SequenceEqual(oldBytes)
+                && new AppDataStore(runtime.DataFilePath).Load().Notes.Select(n => n.Content).SequenceEqual(["first unsaved edit", "second unsaved edit"]),
+                "Saving pending changes must capture both notes in one write without rotating away the last good file.");
+            widget.Left += 1;
+            Check(runtime.TrySavePendingChanges() && new AppDataStore(runtime.DataFilePath).Load().Settings.WidgetLeft == widget.Left
+                && !Field<DispatcherTimer>(widget, "_positionSaveTimer").IsEnabled,
+                "Saving just after a move must capture the final position and stop the pending write.");
         }
         finally
         {

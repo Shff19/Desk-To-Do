@@ -35,7 +35,7 @@
      <Button x:Name="DeleteTaskButton" Click="DeleteTask_Click" Style="{StaticResource GhostButton}" IsEnabled="False">删除</Button>
     </WrapPanel><StackPanel><TextBlock x:Name="ViewTitleText" FontSize="17" FontWeight="SemiBold"/><TextBlock x:Name="ViewSubtitleText" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel></DockPanel>
     <Grid Grid.Row="2" Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-     <TextBox x:Name="SearchBox" TextChanged="FilterControl_Changed" AutomationProperties.Name="搜索待办" ToolTip="搜索标题、项目、类别和备注 · Ctrl+F"/>
+     <TextBox x:Name="SearchBox" TextChanged="FilterControl_Changed" AutomationProperties.Name="搜索待办" ToolTip="搜索标题、子任务、项目、类别和备注 · Ctrl+F"/>
      <TextBlock x:Name="SearchWatermark" Text="搜索待办…" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" IsHitTestVisible="False"/>
      <ComboBox x:Name="CategoryFilter" Grid.Column="2" SelectionChanged="FilterControl_Changed" AutomationProperties.Name="筛选类别"/>
      <ComboBox x:Name="ProjectFilter" Grid.Column="4" SelectionChanged="FilterControl_Changed" AutomationProperties.Name="筛选项目"/>
