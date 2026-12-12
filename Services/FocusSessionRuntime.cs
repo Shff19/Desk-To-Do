@@ -49,7 +49,6 @@ public sealed partial class AppRuntime
     private bool _focusRunning;
     private DateTime _focusStartedUtc;
     private int _focusSessionSeconds;
-    private int _focusFlushedSeconds;
     private bool _focusIsCountdown;
     private int _focusTargetSeconds;
 
@@ -63,7 +62,7 @@ public sealed partial class AppRuntime
     public bool IsFocusPaused => _focusTaskId.HasValue && !_focusRunning;
     public bool FocusIsCountdown => _focusIsCountdown;
     public int FocusTargetSeconds => _focusTargetSeconds;
-    public int FocusElapsedSeconds => _focusTaskId.HasValue ? _focusSessionSeconds + CurrentFocusSegmentSeconds() : 0;
+    public int FocusElapsedSeconds => _focusRunning ? _focusSessionSeconds + CurrentFocusSegmentSeconds(UtcNow()) : _focusSessionSeconds;
     public int FocusRemainingSeconds => _focusIsCountdown ? Math.Max(0, _focusTargetSeconds - FocusElapsedSeconds) : 0;
     public int FocusDisplaySeconds => _focusIsCountdown ? FocusRemainingSeconds : FocusElapsedSeconds;
 
@@ -74,7 +73,7 @@ public sealed partial class AppRuntime
     public int GetLiveTrackedSeconds(TodoTask task)
     {
         if (_focusTaskId != task.Id) return task.TrackedSeconds;
-        var pending = Math.Max(0, FocusElapsedSeconds - _focusFlushedSeconds);
+        var pending = FocusElapsedSeconds - _focusSessionSeconds;
         return (int)Math.Min(int.MaxValue, (long)task.TrackedSeconds + pending);
     }
 
@@ -85,25 +84,27 @@ public sealed partial class AppRuntime
             return;
         }
 
-        if (_focusTaskId == task.Id && IsFocusPaused && MatchesFocusMode(countdownMinutes))
+        if (_focusTaskId == task.Id && MatchesFocusMode(countdownMinutes))
         {
-            ToggleFocusPause();
+            if (IsFocusPaused) ToggleFocusPause();
             return;
         }
 
-        if (_focusTaskId.HasValue)
-        {
-            FinishActiveFocusState(discardUnflushed: false, activityLabel: "专注记录", capAtTarget: false);
-        }
+        var switching = _focusTaskId.HasValue;
+        if (switching) FinishActiveFocusState();
 
         _focusTaskId = task.Id;
         _focusSessionSeconds = 0;
-        _focusFlushedSeconds = 0;
         ApplyFocusTarget(countdownMinutes);
         _focusStartedUtc = UtcNow();
         _focusRunning = true;
         EnsureFocusTimer().Start();
-        SaveAndRefresh();
+        if (switching) SaveAndRefresh();
+        else
+        {
+            RefreshTrayAppearance();
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
         FocusChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -112,7 +113,7 @@ public sealed partial class AppRuntime
         if (!_focusTaskId.HasValue) return;
         if (_focusRunning)
         {
-            FlushFocusDelta(capAtTarget: _focusIsCountdown);
+            FlushFocusDelta();
             _focusRunning = false;
             _focusTimer?.Stop();
             PersistState();
@@ -137,7 +138,7 @@ public sealed partial class AppRuntime
     public void SetFocusDuration(int? countdownMinutes)
     {
         if (!_focusTaskId.HasValue) return;
-        FlushFocusDelta(capAtTarget: false);
+        FlushFocusDelta();
         ApplyFocusTarget(countdownMinutes);
         if (_focusIsCountdown && _focusSessionSeconds >= _focusTargetSeconds)
         {
@@ -152,7 +153,7 @@ public sealed partial class AppRuntime
     public void StopFocus(bool announce = true)
     {
         if (!_focusTaskId.HasValue) return;
-        var summary = FinishActiveFocusState(discardUnflushed: false, activityLabel: "专注记录", capAtTarget: false);
+        var summary = FinishActiveFocusState();
         if (announce && summary is { } info && info.ElapsedSeconds > 0)
         {
             Notice = $"已保存专注记录：{info.Title}（{FocusDuration.FormatCompact(info.ElapsedSeconds)}）";
@@ -171,8 +172,6 @@ public sealed partial class AppRuntime
             return;
         }
 
-        FinishActiveFocusState(discardUnflushed: false, activityLabel: "专注记录", capAtTarget: false);
-        FocusChanged?.Invoke(this, EventArgs.Empty);
         ToggleTaskCompleted(task, true);
     }
 
@@ -182,7 +181,7 @@ public sealed partial class AppRuntime
         var clearedActive = _focusTaskId == task.Id;
         if (clearedActive)
         {
-            FinishActiveFocusState(discardUnflushed: true, activityLabel: null, capAtTarget: false);
+            FinishActiveFocusState(discardUnflushed: true);
         }
         if (task.TrackedSeconds > 0)
         {
@@ -216,7 +215,7 @@ public sealed partial class AppRuntime
 
     private void CompleteCountdownSession()
     {
-        var summary = FinishActiveFocusState(discardUnflushed: false, activityLabel: "完成专注", capAtTarget: true);
+        var summary = FinishActiveFocusState(activityLabel: "完成专注");
         SaveAndRefresh();
         FocusChanged?.Invoke(this, EventArgs.Empty);
         if (summary is not { } info) return;
@@ -228,72 +227,58 @@ public sealed partial class AppRuntime
     private void EndFocusForTask(Guid taskId, bool discardUnflushed)
     {
         if (_focusTaskId != taskId) return;
-        FinishActiveFocusState(discardUnflushed, discardUnflushed ? null : "专注记录", capAtTarget: false);
+        FinishActiveFocusState(discardUnflushed);
         FocusChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void ClearFocusSession()
+    private void ClearFocusSession(bool notify = true)
     {
         _focusTimer?.Stop();
         _focusTaskId = null;
         _focusRunning = false;
         _focusSessionSeconds = 0;
-        _focusFlushedSeconds = 0;
         _focusIsCountdown = false;
         _focusTargetSeconds = 0;
-        FocusChanged?.Invoke(this, EventArgs.Empty);
+        if (notify) FocusChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void DisposeFocusTimer()
     {
-        FlushFocusDelta(capAtTarget: _focusIsCountdown);
-        _focusRunning = false;
-        _focusTimer?.Stop();
+        if (IsFocusActive) FinishActiveFocusState();
         _focusTimer = null;
     }
 
-    private (Guid TaskId, string Title, int ElapsedSeconds)? FinishActiveFocusState(bool discardUnflushed, string? activityLabel, bool capAtTarget)
+    private (Guid TaskId, string Title, int ElapsedSeconds)? FinishActiveFocusState(bool discardUnflushed = false, string activityLabel = "专注记录")
     {
         var taskId = _focusTaskId;
         var task = taskId is { } id ? State.Tasks.FirstOrDefault(item => item.Id == id) : null;
         if (!discardUnflushed)
         {
-            FlushFocusDelta(capAtTarget);
+            FlushFocusDelta();
         }
 
         var elapsed = _focusSessionSeconds;
-        var modeText = _focusIsCountdown ? $"{_focusTargetSeconds / 60} 分钟倒计时" : "正计时";
-        _focusTimer?.Stop();
-        _focusTaskId = null;
-        _focusRunning = false;
-        _focusSessionSeconds = 0;
-        _focusFlushedSeconds = 0;
-        _focusIsCountdown = false;
-        _focusTargetSeconds = 0;
-
-        if (task is not null && !discardUnflushed && activityLabel is not null && elapsed >= MinLoggedFocusSeconds)
-        {
-            RecordActivity(task, activityLabel, $"{FocusDuration.FormatCompact(elapsed)} · {modeText}");
-        }
-
+        if (task is not null && !discardUnflushed && elapsed >= MinLoggedFocusSeconds)
+            RecordFocusActivity(task, activityLabel);
+        ClearFocusSession(notify: false);
         return task is null ? null : (task.Id, task.Title, elapsed);
     }
 
-    private void FlushFocusDelta(bool capAtTarget)
+    private void RecordFocusActivity(TodoTask task, string label)
     {
-        if (!_focusTaskId.HasValue) return;
-        if (_focusRunning)
-        {
-            _focusSessionSeconds = (int)Math.Min(int.MaxValue, (long)_focusSessionSeconds + CurrentFocusSegmentSeconds());
-            _focusStartedUtc = UtcNow();
-        }
+        var mode = _focusIsCountdown ? $"{_focusTargetSeconds / 60} 分钟倒计时" : "正计时";
+        RecordActivity(task, label, $"{FocusDuration.FormatCompact(_focusSessionSeconds)} · {mode}");
+    }
 
-        if (capAtTarget && _focusIsCountdown && _focusSessionSeconds > _focusTargetSeconds)
-        {
-            _focusSessionSeconds = _focusTargetSeconds;
-        }
-
-        var delta = _focusSessionSeconds - _focusFlushedSeconds;
+    private void FlushFocusDelta()
+    {
+        if (!_focusRunning || !_focusTaskId.HasValue) return;
+        var now = UtcNow();
+        var delta = CurrentFocusSegmentSeconds(now);
+        _focusSessionSeconds += delta;
+        // Retain fractional seconds on intermediate saves, but do not carry an overrun into another mode.
+        _focusStartedUtc = now < _focusStartedUtc || delta >= MaxFocusSegmentSeconds || (_focusIsCountdown && _focusSessionSeconds >= _focusTargetSeconds)
+            ? now : _focusStartedUtc.AddSeconds(delta);
         if (delta <= 0) return;
         var task = State.Tasks.FirstOrDefault(item => item.Id == _focusTaskId.Value);
         if (task is not null)
@@ -301,15 +286,15 @@ public sealed partial class AppRuntime
             task.TrackedSeconds = (int)Math.Min(int.MaxValue, (long)task.TrackedSeconds + delta);
             task.UpdatedAt = DateTime.Now;
         }
-        _focusFlushedSeconds = _focusSessionSeconds;
     }
 
-    private int CurrentFocusSegmentSeconds()
+    private int CurrentFocusSegmentSeconds(DateTime now)
     {
-        if (!_focusRunning) return 0;
-        var seconds = (UtcNow() - _focusStartedUtc).TotalSeconds;
-        if (!double.IsFinite(seconds) || seconds <= 0) return 0;
-        return (int)Math.Min(MaxFocusSegmentSeconds, Math.Floor(seconds));
+        // The dispatcher may not have ticked yet after sleep. Live totals and every exit path
+        // share the same cap, including the seconds already saved before a pause.
+        var ceiling = _focusIsCountdown ? _focusTargetSeconds : int.MaxValue;
+        var remaining = Math.Max(0, ceiling - _focusSessionSeconds);
+        return (int)Math.Clamp((now - _focusStartedUtc).TotalSeconds, 0, Math.Min(remaining, MaxFocusSegmentSeconds));
     }
 
     private void ApplyFocusTarget(int? countdownMinutes)

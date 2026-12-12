@@ -18,6 +18,9 @@ public partial class MainWindow
     private StackPanel? _jobCardList;
     private TextBox? _jobSearchBox;
     private readonly Dictionary<string, Button> _jobFilterButtons = [];
+    private IReadOnlyList<JobLedgerRow> _ledger = [];
+    private List<IntakeItem> _pendingIntake = [];
+    private readonly Dictionary<JobLedgerRow, UIElement> _jobCards = new(ReferenceEqualityComparer.Instance);
 
     private void InitializeJobWorkbench()
     {
@@ -44,7 +47,7 @@ public partial class MainWindow
                 Style = (Style)FindResource("NavigationPill")
             };
             AutomationProperties.SetName(btn, "筛选作业：" + label);
-            btn.Click += (_, _) => { _jobFilter = key; RefreshJobWorkbench(); };
+            btn.Click += (_, _) => { _jobFilter = key; RenderJobCards(); };
             _jobFilterButtons[key] = btn;
             pills.Children.Add(btn);
         }
@@ -94,9 +97,11 @@ public partial class MainWindow
         watermark.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush");
         _jobSearchBox.TextChanged += (_, _) =>
         {
-            _jobSearch = _jobSearchBox.Text.Trim();
-            watermark.Visibility = string.IsNullOrWhiteSpace(_jobSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
-            RefreshJobWorkbench();
+            var query = _jobSearchBox.Text.Trim();
+            if (_jobSearch == query) return;
+            _jobSearch = query;
+            watermark.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            RenderJobCards();
         };
         searchRow.Children.Add(_jobSearchBox);
         searchRow.Children.Add(watermark);
@@ -120,29 +125,33 @@ public partial class MainWindow
     private void RefreshJobWorkbench()
     {
         if (_jobMorningBanner is null || _jobStatsSubtitle is null || _jobCardList is null) return;
-        foreach (var (key, button) in _jobFilterButtons)
-        {
-            SetViewButtonState(button, string.Equals(_jobFilter, key, StringComparison.Ordinal));
-        }
-
-        var today = DateTime.Today;
-        var strip = ExceptionStripCalculator.Build(_runtime.State.Jobs, _runtime.State.Events, _runtime.State.Intake, today);
-        var ledger = JobLedger.Build(_runtime.State.Jobs, _runtime.State.Events, today);
-        var pendingIntake = _runtime.State.Intake.Where(i => i.Disposition is IntakeDisposition.PendingConfirmation or IntakeDisposition.Unrecognized).ToList();
-        var landedCount = ledger.Count(r => r.Stage is JobStage.LandedEvidence or JobStage.LandedWaiver);
-        var cleanCount = ledger.Count(r => r.Stage is JobStage.InWindow or JobStage.Upcoming);
+        var state = _runtime.State;
+        _ledger = JobLedger.Build(state.Jobs, state.Events, state.Intake, DateTime.Today, out var strip);
+        _pendingIntake = state.Intake.Where(i => i.Disposition is IntakeDisposition.PendingConfirmation or IntakeDisposition.Unrecognized).ToList();
+        var landedCount = _ledger.Count(r => r.Stage is JobStage.LandedEvidence or JobStage.LandedWaiver);
+        var cleanCount = _ledger.Count(r => r.Stage is JobStage.InWindow or JobStage.Upcoming);
 
         _jobMorningBanner.Text = strip.Summary;
-        _jobStatsSubtitle.Text = $"需处理 {strip.ConflictCount} 单  ·  在窗及待进窗 {cleanCount} 单  ·  待确认/待识别进件 {pendingIntake.Count} 条  ·  已落地归档 {landedCount} 单  ·  只追加事件 {_runtime.State.Events.Count} 条";
+        _jobStatsSubtitle.Text = $"需处理 {strip.ConflictCount} 单  ·  在窗及待进窗 {cleanCount} 单  ·  待确认/待识别进件 {_pendingIntake.Count} 条  ·  已落地归档 {landedCount} 单  ·  只追加事件 {state.Events.Count} 条";
+        _jobCards.Clear();
+        RenderJobCards();
+    }
 
-        _jobCardList.Children.Clear();
+    // Search and filter changes only narrow the current projection. A workspace change,
+    // day rollover or return to the tab replaces the projection and its click handlers.
+    private void RenderJobCards()
+    {
+        if (_jobCardList is null) return;
+        foreach (var (key, button) in _jobFilterButtons)
+            SetViewButtonState(button, _jobFilter == key);
         if (_jobFilter == "intake")
         {
-            RenderIntakeCards(pendingIntake);
+            _jobCardList.Children.Clear();
+            RenderIntakeCards(_pendingIntake);
             return;
         }
 
-        var filtered = ledger.Where(row => _jobFilter switch
+        var filtered = _ledger.Where(row => _jobFilter switch
         {
             "attention" => row.Stage == JobStage.Attention,
             "clean" => row.Stage is JobStage.InWindow or JobStage.Upcoming,
@@ -152,9 +161,10 @@ public partial class MainWindow
 
         if (filtered.Count == 0)
         {
+            _jobCardList.Children.Clear();
             var empty = new TextBlock
             {
-                Text = _jobFilter switch
+                Text = _jobSearch.Length > 0 ? "当前筛选范围内没有匹配的作业单。" : _jobFilter switch
                 {
                     "attention" => "当前没有偏离窗口、缺文件或重叠冲突的作业单。",
                     "clean" => "当前没有在窗或待进窗的无冲突作业单。",
@@ -169,10 +179,16 @@ public partial class MainWindow
             return;
         }
 
+        var cards = new List<UIElement>(filtered.Count);
         foreach (var row in filtered)
         {
-            _jobCardList.Children.Add(CreateWorkbenchJobCard(row));
+            if (!_jobCards.TryGetValue(row, out var card))
+                _jobCards[row] = card = CreateWorkbenchJobCard(row);
+            cards.Add(card);
         }
+        if (_jobCardList.Children.Cast<UIElement>().SequenceEqual(cards)) return;
+        _jobCardList.Children.Clear();
+        foreach (var card in cards) _jobCardList.Children.Add(card);
     }
 
     private void RenderIntakeCards(List<IntakeItem> activeIntake)
@@ -191,7 +207,7 @@ public partial class MainWindow
         {
             var empty = new TextBlock
             {
-                Text = "进件队列为空。解析成功的进件在此等待确认；解析失败的留作待识别，绝不混入个人待办。",
+                Text = _jobSearch.Length > 0 ? "没有匹配的进件。" : "进件队列为空。解析成功的进件在此等待确认；解析失败的留作待识别，绝不混入个人待办。",
                 FontSize = 12.5,
                 Margin = new Thickness(6, 12, 6, 12)
             };
@@ -360,9 +376,8 @@ public partial class MainWindow
             text = IntakeConfirmWindow.PromptPasteText(this);
             if (text is null) return;
         }
-        _runtime.IngestJobText(text, "剪贴板");
         _jobFilter = "intake";
-        RefreshJobWorkbench();
+        _runtime.IngestJobText(text, "剪贴板");
     }
 
     private void ImportJobFromWorkbench()
@@ -375,9 +390,8 @@ public partial class MainWindow
             CheckFileExists = true
         };
         if (dialog.ShowDialog(this) != true) return;
-        _runtime.IngestJobPaths(dialog.FileNames);
         _jobFilter = "intake";
-        RefreshJobWorkbench();
+        _runtime.IngestJobPaths(dialog.FileNames);
     }
 
     private void ExecuteWorkbenchAction(Guid jobId, JobActionKind kind)

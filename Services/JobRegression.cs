@@ -157,10 +157,13 @@ internal static class JobRegression
             Check(!Walk(widget).OfType<TextBlock>().Any(block => block.Text.StartsWith("待确认", StringComparison.Ordinal)),
                 "Confirmed intake must leave the pending slot.");
             var reject = Walk(widget).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "驳回待识别");
+            var existingException = ((StackPanel)widget.FindName("ExceptionList")!).Children[0];
             reject.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Drain();
             Check(runtime.State.Tasks.Count == before && runtime.State.Intake.Single(item => item.Origin == bad).Disposition == IntakeDisposition.Rejected,
                 "Rejecting an unrecognized file must not create a todo.");
+            Check(((StackPanel)widget.FindName("ExceptionList")!).Children[0] == existingException,
+                "Updating intake should not recreate unchanged exception cards.");
 
             // Expand clean in-window jobs on widget and verify visibility & action buttons.
             var inWindowBtn = (Button)widget.FindName("InWindowJobsButton")!;
@@ -195,6 +198,14 @@ internal static class JobRegression
             Drain();
             Check(Walk(main).OfType<TextBlock>().Any(b => b.Text.Contains("西岭", StringComparison.Ordinal)),
                 "MainWindow Job Workbench must display exception jobs by default.");
+            var search = Walk(main).OfType<TextBox>().Single(b => AutomationProperties.GetName(b) == "搜索作业单");
+            var originalCard = Walk(main).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "打开工作台作业详情");
+            search.Text = "CH03";
+            Check(Walk(main).Contains(originalCard), "Filtering by a matching file should retain the existing job card.");
+            search.Text = "no-such-job";
+            Check(!Walk(main).Contains(originalCard), "Filtering must exclude jobs with no matches.");
+            search.Clear();
+            Check(Walk(main).Contains(originalCard), "Clearing the query must restore the same job card.");
 
             // Open and close JobDetailsWindow to verify reschedule probe & event trail rendering.
             var targetJob = runtime.State.Jobs.First(j => j.Client == "北辰出版");

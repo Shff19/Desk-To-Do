@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using DeskTodoWidget.Models;
@@ -30,16 +29,14 @@ public sealed partial class AppRuntime : IDisposable
     private readonly Dictionary<Guid, StickyNoteWindow> _noteWindows = [];
     private readonly DispatcherTimer _reminderTimer;
     private readonly DispatcherTimer _saveRetryTimer;
-    private readonly EventWaitHandle _activateEvent;
-    private readonly Thread _activateThread;
+    private readonly EventWaitHandle? _activateEvent;
+    private readonly RegisteredWaitHandle? _activationWait;
     private Forms.NotifyIcon? _trayIcon;
     private Forms.ContextMenuStrip? _trayMenu;
     private Drawing.Icon? _trayAppIcon;
     private string _trayAppearanceKey = string.Empty;
     private string _appliedResourceKey = string.Empty;
     private System.Windows.Media.Color? _cachedReminderHighlightColor;
-    private readonly object _backgroundSaveGate = new();
-    private Task _backgroundSaveTask = Task.CompletedTask;
     private bool _isExiting;
     private bool _stateLoaded;
     private readonly ReminderPlayback _reminderPlayback = new();
@@ -60,13 +57,17 @@ public sealed partial class AppRuntime : IDisposable
         _reminderPlayback.Failed += message => Announce(message);
         _saveRetryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         _saveRetryTimer.Tick += (_, _) => PersistState();
-        _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, listenForActivation ? ActivateEventName : null);
-        _activateThread = new Thread(WatchActivationRequests)
+        if (listenForActivation)
         {
-            IsBackground = true,
-            Name = "DeskTodoWidget.Activate"
-        };
-        _activateThread.Start();
+            _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
+            _activationWait = ThreadPool.RegisterWaitForSingleObject(_activateEvent, (_, _) =>
+                _reminderTimer.Dispatcher.InvokeAsync(() =>
+                {
+                    if (_isExiting) return;
+                    SetWidgetVisibility(true);
+                    WidgetWindow?.Activate();
+                }), null, Timeout.Infinite, executeOnlyOnce: false);
+        }
         SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
         SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
     }
@@ -87,7 +88,7 @@ public sealed partial class AppRuntime : IDisposable
     {
         State = _store.Load();
         _stateLoaded = true;
-        if (State.Settings.StartWithWindows)
+        if (_enableSystemIntegration && State.Settings.StartWithWindows)
         {
             try
             {
@@ -114,7 +115,12 @@ public sealed partial class AppRuntime : IDisposable
         managementWindow.IsVisibleChanged += (_, _) => RefreshWindowLayers();
         managementWindow.StateChanged += (_, _) => RefreshWindowLayers();
         widgetWindow.SourceInitialized += (_, _) => RegisterQuickCaptureHotkey();
-        widgetWindow.Loaded += (_, _) => { if (_stateLoaded) { CheckReminders(); if (State.ReminderInbox.Count > 0) PresentReminders(); } };
+        widgetWindow.Loaded += (_, _) =>
+        {
+            if (!_stateLoaded) return;
+            CheckReminders();
+            if (_reminderCenter is null && State.ReminderInbox.Count > 0) PresentReminders();
+        };
         RefreshTrayAppearance(force: true);
     }
 
@@ -339,6 +345,7 @@ public sealed partial class AppRuntime : IDisposable
             return;
         }
 
+        if (_noteWindows.TryGetValue(note.Id, out var desktopNote)) desktopNote.FlushPendingChanges();
         var editor = new StickyNoteEditorWindow(note);
         SetDialogOwner(editor);
         if (editor.ShowDialog() != true || editor.Result is null)
@@ -597,8 +604,13 @@ public sealed partial class AppRuntime : IDisposable
 
     public void SaveAndRefresh()
     {
-        UpdateReminderHighlights();
         PersistState();
+        RefreshWorkspace();
+    }
+
+    private void RefreshWorkspace()
+    {
+        UpdateReminderHighlights();
         ApplyResourcesIfChanged();
         RefreshTrayAppearance();
         StateChanged?.Invoke(this, EventArgs.Empty);
@@ -633,8 +645,10 @@ public sealed partial class AppRuntime : IDisposable
         PersistState();
     }
 
-    public void PersistNoteLayout(StickyNote note, double left, double top, double width, double height, string content)
+    internal static bool CaptureNoteLayout(StickyNote note, double left, double top, double width, double height, string content)
     {
+        if (note.HasSavedPosition && note.DesktopLeft == left && note.DesktopTop == top
+            && note.DesktopWidth == width && note.DesktopHeight == height && note.Content == content) return false;
         note.DesktopLeft = left;
         note.DesktopTop = top;
         note.DesktopWidth = width;
@@ -645,7 +659,7 @@ public sealed partial class AppRuntime : IDisposable
             note.Content = content;
             note.UpdatedAt = DateTime.Now;
         }
-        PersistState();
+        return true;
     }
 
     public void UpdateNoteContent(StickyNote note, string content)
@@ -689,12 +703,11 @@ public sealed partial class AppRuntime : IDisposable
 
     public void RequestExit()
     {
-        if (!TrySavePendingChanges())
+        if (!TryPrepareForExit())
         {
             ShowError($"尚有修改未保存，已取消退出。\n请检查磁盘空间、数据目录权限或文件占用后重试。\n{DataFilePath}\n{LastSaveError}");
             return;
         }
-        _isExiting = true;
         Application.Current.Shutdown();
     }
 
@@ -714,6 +727,9 @@ public sealed partial class AppRuntime : IDisposable
 
     public void Dispose()
     {
+        // Explicit exit has already committed the final snapshot. Other shutdown paths
+        // (including a Windows session ending) still need a final flush.
+        var needsFinalSave = _stateLoaded && !_isExiting;
         if (ReferenceEquals(ThemedWindows.Settings, _themeSettings))
         {
             ThemedWindows.Settings = _previousThemeSettings;
@@ -732,7 +748,7 @@ public sealed partial class AppRuntime : IDisposable
         }
 
         _noteWindows.Clear();
-        if (_stateLoaded)
+        if (needsFinalSave)
         {
             PersistState();
         }
@@ -747,16 +763,8 @@ public sealed partial class AppRuntime : IDisposable
         _trayAppIcon?.Dispose();
         _trayAppIcon = null;
 
-        try
-        {
-            _activateEvent.Set();
-        }
-        catch
-        {
-            // The watcher thread may already have exited.
-        }
-
-        _activateEvent.Dispose();
+        _activationWait?.Unregister(null);
+        _activateEvent?.Dispose();
     }
 
     private void SetDialogOwner(Window dialog)
@@ -783,26 +791,29 @@ public sealed partial class AppRuntime : IDisposable
 
     private void CheckReminders()
     {
-        UpdateReminderHighlights();
-        var today = DateTime.Today;
-        if (today != _lastReminderDay)
+        var now = DateTime.Now;
+        var refresh = UpdateReminderHighlights() || now.Date != _lastReminderDay;
+        _lastReminderDay = now.Date;
+        var due = State.Tasks.Where(task => !task.IsDeleted && !task.IsCompleted
+            && ((task.ReminderAt <= now && !task.ReminderSent) || ReminderSchedule.NeedsDelivery(task, State, now))).ToList();
+        if (due.Count == 0)
         {
-            _lastReminderDay = today;
-            StateChanged?.Invoke(this, EventArgs.Empty);
+            if (refresh) StateChanged?.Invoke(this, EventArgs.Empty);
+            return;
         }
 
-        var now = DateTime.Now;
-        var due = State.Tasks.Where(task=>!task.IsDeleted && !task.IsCompleted && ((task.ReminderAt.HasValue && task.ReminderAt.Value<=now && !task.ReminderSent) || ReminderSchedule.NeedsDelivery(task,State,now))).ToList();
-        if(due.Count==0)return;
-        foreach (var task in due) if (!State.ReminderInbox.Contains(task.Id)) State.ReminderInbox.Add(task.Id);
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        var pending = State.ReminderInbox.ToHashSet();
+        foreach (var task in due)
+            if (pending.Add(task.Id)) State.ReminderInbox.Add(task.Id);
         if (!PresentReminders()) return;
-        foreach(var task in due) {
+        foreach (var task in due)
+        {
             RecordActivity(task, "显示提醒");
-            if(task.ReminderAt.HasValue && task.ReminderAt.Value<=now)task.ReminderSent=true;
-            if(ReminderSchedule.IsDue(task,State.Settings.Reminders,now))State.DueReminderDeliveries[task.Id]=ReminderSchedule.DueAt(task,State.Settings.Reminders)!.Value;
+            if (task.ReminderAt <= now) task.ReminderSent = true;
+            if (ReminderSchedule.IsDue(task, State.Settings.Reminders, now))
+                State.DueReminderDeliveries[task.Id] = ReminderSchedule.DueAt(task, State.Settings.Reminders)!.Value;
         }
-        var title=due.Count==1?due[0].Title:$"{due.Count} 项待办已到提醒时间";
+        var title = due.Count == 1 ? due[0].Title : $"{due.Count} 项待办已到提醒时间";
         if (!_enableSystemIntegration || !DesktopNotifications.TryShow(due.Select(task => (task.Title, task.Id)).ToArray()))
             Notify("待办提醒",title);
         Announce("待办提醒："+title,due[0].Id);
@@ -810,7 +821,7 @@ public sealed partial class AppRuntime : IDisposable
         SaveAndRefresh();
     }
 
-    private void UpdateReminderHighlights()
+    private bool UpdateReminderHighlights()
     {
         var options = State.Settings.Reminders;
         var color = WidgetThemeCatalog.TryNormalizeTextColor(options.HighlightColor, out _, out var parsed) ? parsed : System.Windows.Media.Color.FromRgb(165, 31, 61);
@@ -822,7 +833,15 @@ public sealed partial class AppRuntime : IDisposable
             _cachedReminderHighlightColor = color;
         }
         var now = DateTime.Now;
-        foreach (var task in State.Tasks) task.IsReminderHighlighted = options.Highlight && ReminderSchedule.IsDue(task, options, now);
+        var changed = false;
+        foreach (var task in State.Tasks)
+        {
+            var highlighted = options.Highlight && ReminderSchedule.IsDue(task, options, now);
+            if (highlighted == task.IsReminderHighlighted) continue;
+            task.IsReminderHighlighted = highlighted;
+            changed = true;
+        }
+        return changed;
     }
 
     public void StopReminder() => _reminderPlayback.Stop();
@@ -836,35 +855,6 @@ public sealed partial class AppRuntime : IDisposable
         }
 
         Application.Current.Dispatcher.Invoke(action);
-    }
-
-    private void WatchActivationRequests()
-    {
-        while (!_isExiting)
-        {
-            try
-            {
-                if (!_activateEvent.WaitOne(TimeSpan.FromMilliseconds(400)))
-                {
-                    continue;
-                }
-
-                if (_isExiting)
-                {
-                    break;
-                }
-
-                RunOnUi(() =>
-                {
-                    SetWidgetVisibility(true);
-                    WidgetWindow?.Activate();
-                });
-            }
-            catch (ObjectDisposedException)
-            {
-                break;
-            }
-        }
     }
 
     private void SystemEvents_UserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)

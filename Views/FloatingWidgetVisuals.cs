@@ -14,15 +14,16 @@ public partial class FloatingWidgetWindow
     private void ApplyVisualSettings()
     {
         var settings = _runtime.State.Settings;
-        var visualKey = $"{settings.WidgetTheme}|{settings.WidgetTextColor}|{settings.WidgetCustomTextColor}|{settings.MenuTextColor}|{settings.MenuFontFamily}|{settings.MenuFontSize}|{settings.MenuBold}|{settings.MenuItalic}|{settings.TaskFontFamily}|{settings.TaskFontSize}|{settings.TaskBold}|{settings.TaskItalic}|{settings.BackgroundOpacityPercent}|{settings.ContentOpacityPercent}|{settings.TextOpacityPercent}";
+        var themeKey = WidgetThemeCatalog.ResolveThemeKey(settings.WidgetTheme);
+        var visualKey = $"{themeKey}|{settings.WidgetTextColor}|{settings.WidgetCustomTextColor}|{settings.MenuTextColor}|{settings.MenuFontFamily}|{settings.MenuFontSize}|{settings.MenuBold}|{settings.MenuItalic}|{settings.TaskFontFamily}|{settings.TaskFontSize}|{settings.TaskBold}|{settings.TaskItalic}|{settings.BackgroundOpacityPercent}|{settings.ContentOpacityPercent}|{settings.TextOpacityPercent}|{settings.Reminders.HighlightColor}";
         if (string.Equals(_lastVisualAppearanceKey, visualKey, StringComparison.Ordinal))
         {
             Topmost = _runtime.ShouldFloatOnTop;
             return;
         }
         _lastVisualAppearanceKey = visualKey;
-        var palette = WidgetThemeCatalog.GetTheme(settings.WidgetTheme);
-        var textKey = WidgetThemeCatalog.ReadableTextKey(settings.WidgetTheme, settings.WidgetTextColor, settings.WidgetCustomTextColor);
+        var palette = WidgetThemeCatalog.GetTheme(themeKey);
+        var textKey = WidgetThemeCatalog.ReadableTextKey(themeKey, settings.WidgetTextColor, settings.WidgetCustomTextColor);
         var textPalette = WidgetThemeCatalog.GetText(textKey, string.Equals(textKey, "custom", StringComparison.OrdinalIgnoreCase) ? settings.WidgetCustomTextColor : null);
         _runtime.ApplyResourcesIfChanged();
         // Editing appearance should never make its own controls unreadable.
@@ -55,13 +56,21 @@ public partial class FloatingWidgetWindow
         SetWindowBrush("WidgetControlHoverBrush", WithOpacity(palette.End, contentOpacity));
         SetWindowBrush("WidgetPopupBrush", card);
         SetWindowBrush("WidgetTaskBrush", WithOpacity(card, contentOpacity));
+        var dueSurface = palette.Dark ? Color.FromRgb(68, 32, 40) : Color.FromRgb(255, 232, 236);
+        var dueColor = WidgetThemeCatalog.TryNormalizeTextColor(settings.Reminders.HighlightColor, out _, out var selected)
+            ? selected : Color.FromRgb(165, 31, 61);
+        var dueText = TypographySettings.Contrast(dueColor, dueSurface) >= 4.5
+            ? dueColor : palette.Dark ? Color.FromRgb(255, 184, 199) : Color.FromRgb(165, 31, 61);
+        SetWindowBrush("WidgetDueSurfaceBrush", WithOpacity(dueSurface, contentOpacity));
+        SetWindowBrush("WidgetDueBorderBrush", WithOpacity(dueColor, contentOpacity));
+        SetWindowBrush("WidgetDueTextBrush", WithOpacity(dueText, settings.TextOpacityPercent));
         SetWindowBrush("WidgetEditorBrush", WithOpacity(field, contentOpacity));
         SetWindowBrush("WidgetBorderBrush", WithOpacity(palette.Border, contentOpacity));
         SetWindowBrush("WidgetHighlightBrush", WithOpacity(palette.End, contentOpacity));
         SetWindowBrush("DateSurfaceBrush", WithOpacity(field, contentOpacity));
 
         GlassSurface.Background = WidgetThemeCatalog.CreateWidgetBackground(
-            settings.WidgetTheme,
+            themeKey,
             settings.BackgroundOpacityPercent);
         GlassSurface.BorderBrush = WidgetThemeCatalog.CreateMetalEdge(settings.BackgroundOpacityPercent, palette.Dark);
         SetWindowBrush("WidgetSheenBrush", WithOpacity(Colors.White, contentOpacity, 0.80));

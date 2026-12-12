@@ -40,9 +40,18 @@ public partial class FloatingWidgetWindow
     public void DiscardEditorsForRestore()
     {
         _draftTimer.Stop(); _editingTaskId = null; _inlineTaskEditor = null; _quickOpen = false;
-        _taskListRenderSignature = string.Empty;
+        _taskRows.Clear();
         _returnCaptureFocus = null;
         _restoringDraft = true; QuickTitleBox.Clear(); QuickProjectBox.Clear(); QuickSourceBox.Clear(); _restoringDraft = false;
+    }
+    internal void CapturePendingChanges()
+    {
+        // Draft edits already live in State; capture a move still inside its debounce interval.
+        _draftTimer.Stop();
+        if (!_positionSaveTimer.IsEnabled) return;
+        _positionSaveTimer.Stop();
+        _runtime.State.Settings.WidgetLeft = Left;
+        _runtime.State.Settings.WidgetTop = Top;
     }
     public void ShowQuickCapture()
     {
@@ -88,7 +97,7 @@ if(editor.ShowDialog()==true && editor.Result is not null){_runtime.State.Shortc
         QuickProjectBox.TextChanged += (_,_) => SaveQuickDraft();
         QuickSourceBox.TextChanged += (_,_) => SaveQuickDraft();
         IsVisibleChanged += (_, _) => { if (!IsVisible) _returnCaptureFocus = null; };
-        Closed += (_,_) => { _draftTimer.Stop(); _runtime.PersistState(); };
+        Closed += (_,_) => CapturePendingChanges();
         Loaded += (_,_) => UpdateAvailableSpace();
         SizeChanged += (_,_) => UpdateAvailableSpace();
     }
@@ -183,6 +192,15 @@ if(editor.ShowDialog()==true && editor.Result is not null){_runtime.State.Shortc
         }
         menu.PlacementTarget=ResumeDraftButton;menu.IsOpen=true;
     }
+    private void RefreshNotice(object? sender, EventArgs e)
+    {
+        NoticePanel.Visibility = string.IsNullOrEmpty(_runtime.Notice) ? Visibility.Collapsed : Visibility.Visible;
+        NoticeText.Text = _runtime.Notice;
+        NoticeUndo.Visibility = _runtime.CanUndo ? Visibility.Visible : Visibility.Collapsed;
+        NoticeUndo.Content = _runtime.UndoLabel;
+        NoticeView.Visibility = _runtime.NoticeTaskId.HasValue ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void RefreshUsability()
     {
         ToolbarReadable.IsChecked=_runtime.State.Settings.KeepToolbarReadable;
@@ -194,10 +212,8 @@ if(editor.ShowDialog()==true && editor.Result is not null){_runtime.State.Shortc
         ToolbarActions.Background=_runtime.State.Settings.KeepToolbarReadable ? new SolidColorBrush(Color.FromArgb(245,244,247,251)) : Brushes.Transparent;
         DragGrip.ApplyTemplate(); if (DragGrip.Template.FindName("LockGlyph", DragGrip) is TextBlock lockGlyph) lockGlyph.Visibility=_runtime.State.Settings.WidgetLocked?Visibility.Visible:Visibility.Collapsed;
         if (DragGrip.Template.FindName("GripDots", DragGrip) is Canvas gripDots) gripDots.Visibility=_runtime.State.Settings.WidgetLocked?Visibility.Collapsed:Visibility.Visible;
-        NoticePanel.Visibility=string.IsNullOrEmpty(_runtime.Notice)?Visibility.Collapsed:Visibility.Visible;
-        NoticeText.Text=_runtime.Notice;NoticeUndo.Visibility=_runtime.CanUndo?Visibility.Visible:Visibility.Collapsed;
-        NoticeView.Visibility=_runtime.NoticeTaskId.HasValue?Visibility.Visible:Visibility.Collapsed;
-        ShortcutCount.Text=$"快捷项 · 常用 {GetFavoriteShortcuts().Count} / 全部 {_runtime.State.Shortcuts.Count}";
+        RefreshNotice(this, EventArgs.Empty);
+        ShortcutCount.Text=$"快捷项 · 常用 {_favoriteSnapshot.Length} / 全部 {_runtime.State.Shortcuts.Count}";
         DraftHint.Text=_runtime.State.InlineDrafts.Count>0 ? $"{_runtime.State.InlineDrafts.Count} 项编辑草稿已保留，点开原事项继续" : "";
         DraftHint.Visibility=string.IsNullOrEmpty(DraftHint.Text)?Visibility.Collapsed:Visibility.Visible;
         ResumeDraftButton.Visibility=DraftHint.Visibility;

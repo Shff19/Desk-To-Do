@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using DeskTodoWidget.Models;
 using DeskTodoWidget.Services;
 
 namespace DeskTodoWidget.Views;
@@ -8,6 +9,7 @@ public sealed class ReminderCenterWindow : Window
 {
     private readonly AppRuntime _runtime;
     private readonly StackPanel _items = new() { Margin = new Thickness(18) };
+    private (TodoTask Task, string Title)[] _displayed = [];
     public ReminderCenterWindow(AppRuntime runtime)
     {
         ThemedWindows.Prepare(this);
@@ -20,15 +22,21 @@ public sealed class ReminderCenterWindow : Window
         Loaded += (_, _) => { var area = DesktopLayout.WorkAreaForWindow(this); Left = area.Right - ActualWidth - 16; Top = area.Bottom - ActualHeight - 16; DesktopLayout.FitDialog(this); };
         runtime.StateChanged += Refresh;
         Closed += (_, _) => runtime.StateChanged -= Refresh;
-        Refresh(null, EventArgs.Empty);
     }
-    private void Refresh(object? sender, EventArgs e)
+    private void Refresh(object? sender, EventArgs e) => RefreshInbox();
+
+    internal void RefreshInbox()
     {
+        var pending = _runtime.State.ReminderInbox.ToHashSet();
+        var tasks = _runtime.State.Tasks.Where(t => pending.Contains(t.Id) && !t.IsDeleted && !t.IsCompleted)
+            .Select(t => (Task: t, t.Title)).ToArray();
+        if (tasks.Length == 0) { Close(); return; }
+        if (_displayed.SequenceEqual(tasks)) return;
+        _displayed = tasks;
         _items.Children.Clear();
-        var tasks = _runtime.State.Tasks.Where(t => _runtime.State.ReminderInbox.Contains(t.Id) && !t.IsDeleted && !t.IsCompleted).ToArray();
-        foreach (var task in tasks)
+        foreach (var (task, title) in tasks)
         {
-            _items.Children.Add(new TextBlock { Text = task.Title, TextWrapping = TextWrapping.Wrap, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
+            _items.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
             var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 18) };
             void Add(string label, Action action) { var button = new Button { Content = label, Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(10, 6, 10, 6) }; button.Click += (_, _) => action(); actions.Children.Add(button); }
             Add("完成", () => _runtime.ToggleTaskCompleted(task, true));
@@ -46,6 +54,5 @@ public sealed class ReminderCenterWindow : Window
             Add("知道了", () => _runtime.DismissTaskReminder(task));
             _items.Children.Add(actions);
         }
-        if (tasks.Length == 0) Close();
     }
 }

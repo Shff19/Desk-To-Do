@@ -14,12 +14,17 @@ public sealed partial class AppRuntime
                 _reminderCenter = new ReminderCenterWindow(this);
                 _reminderCenter.Closed += (_, _) => _reminderCenter = null;
             }
+            _reminderCenter.RefreshInbox();
+            if (_reminderCenter is null) return false;
             _reminderCenter.Show();
             return _reminderCenter.IsVisible;
         }
         catch (InvalidOperationException exception) { Announce("提醒暂未显示，将自动重试：" + exception.Message); return false; }
     }
-    private void CloseTaskReminder(Guid id) => State.ReminderInbox.Remove(id);
+    private void CloseTaskReminder(Guid id)
+    {
+        if (State.ReminderInbox.Remove(id) && State.ReminderInbox.Count == 0) StopReminder();
+    }
     public void DismissTaskReminder(TodoTask task)
     {
         CloseTaskReminder(task.Id); StopReminder(); RecordActivity(task, "确认提醒"); SaveAndRefresh();
@@ -43,7 +48,9 @@ public sealed partial class AppRuntime
         }
 
         CloseTaskReminder(task.Id); StopReminder();
-        if (ReminderSchedule.DueAt(task, State.Settings.Reminders) is { } due) State.DueReminderDeliveries[task.Id] = due;
+        // An early custom reminder and the deadline are independent unless the snooze spans both.
+        if (ReminderSchedule.DueAt(task, State.Settings.Reminders) is { } due && due <= when)
+            State.DueReminderDeliveries[task.Id] = due;
         task.ReminderAt = when; task.ReminderSent = false; task.UpdatedAt = DateTime.Now;
         RecordActivity(task, "稍后提醒", $"{task.ReminderAt:yyyy/M/d HH:mm}"); SaveAndRefresh();
     }

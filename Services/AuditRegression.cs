@@ -67,6 +67,8 @@ internal static class AuditRegression
         var backup = Directory.GetFiles(folder, "before-restore-*.json").Single();
         Check(AppDataStore.ReadBackup(backup).Tasks.Single().Title == "Synthetic current workspace",
             "Restore must preserve the original workspace backup.");
+        Check(AppDataStore.ReadBackup(current + ".previous.json").Tasks.Single().Title == "Synthetic current workspace",
+            "Refreshing the UI after restore must not rotate the previous file a second time.");
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

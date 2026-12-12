@@ -4,9 +4,17 @@ Windows 10/11 x64、本地优先的桌面悬浮待办。默认只显示紧凑待
 
 ## 启动
 
-双击 `启动桌面待办助手.cmd`。当前源码版本为 **2.26.0**，构建后的原生入口为 `release/native/DeskTodoWidget-2.26.0.exe`。原生包采用单文件压缩发布（自带 .NET 10 运行时）；启动器会识别已发布的最高版本，也兼容旧版入口。
+双击 `启动桌面待办助手.cmd`。当前源码版本为 **2.26.1**，构建后的原生入口为 `release/native/DeskTodoWidget-2.26.1.exe`。原生包采用单文件压缩发布（自带 .NET 10 运行时）；启动器会识别已发布的最高版本，也兼容旧版入口。
 
-便携版构建到 `release/portable/DeskTodoWidget-2.26.0.exe`，可直接复制到其他 Windows x64 电脑，将个人数据存到 EXE 旁的 `Data` 目录。若本机已安装 .NET 10 Desktop Runtime，还可通过 `.\build-native.ps1 -FrameworkDependent` 构建轻量单文件版（输出至 `release/native-lite/`）。分享时只分享程序和说明，不要包含自己的 Data。
+便携版构建到 `release/portable/DeskTodoWidget-2.26.1.exe`，可直接复制到其他 Windows x64 电脑，将个人数据存到 EXE 旁的 `Data` 目录。若本机已安装 .NET 10 Desktop Runtime，还可通过 `.\build-native.ps1 -FrameworkDependent` 构建轻量单文件版（输出至 `release/native-lite/`）。分享时只分享程序和说明，不要包含自己的 Data。
+
+## 2.26.1 检查与修复（2026-12-12）
+
+- **保存与恢复**：修复文件被占用时后台写入与界面互相等待的问题。连续移动窗口只保留最新的待写快照。刷新便签时保留刚输入的文字，退出或导出时一次收集所有便签的编辑。完整导入后，`.previous.json` 仍指向导入前的工作区。
+- **专注计时**：休眠恢复后，即使在下一次计时刷新前手动停止、切换或完成任务，倒计时也只累计到目标时长。主动退出时满一分钟的专注会记入历史；保存失败则取消退出、继续计时，重试成功只记一次。
+- **提醒与显示**：提前提醒延后至截止时间之前，仍会收到截止提醒；延后跨过截止时间时只在延后的时间提醒。新提醒可加入已打开的提醒窗口。深色主题下自动提高到期标题对比度，文字和卡片分别跟随透明度设置。
+- **查找与刷新**：悬浮窗与管理台的 `Ctrl+F` 都能查子任务。`Ctrl+K` 优先显示相关度最高的分组，耗时和状态标记不影响标题精确匹配。普通提示只更新提示栏，待办列表复用未变化的行，管理台只刷新当前可见页签。
+- **作业台**：按作业归集事件，只在同组内检查窗口重叠。搜索、切换筛选时复用当前台账和卡片。详见[优化评审与实测](docs/optimization-review-2.26.1.md)。
 
 ## 2.26.0 检查与修复（2026-12-10）
 
@@ -68,7 +76,7 @@ dotnet run --project .\DeskTodoWidget.csproj -- --allow-multiple --data-path .\T
 不编译界面时，作业内核可以单独检查：
 
 ```text
-dotnet run --project 11_desk_todo/JobKernel.Tests/DeskTodo.JobKernel.Tests.csproj --no-launch-profile
+dotnet run --project JobKernel.Tests/DeskTodo.JobKernel.Tests.csproj --no-launch-profile
 ```
 
 ## 2.21.1 检查与修复（2026-11-06，源码未发布）

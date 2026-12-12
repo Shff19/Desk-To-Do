@@ -11,19 +11,86 @@ namespace DeskTodoWidget.Views;
 
 public partial class FloatingWidgetWindow
 {
-    private Border CreateTaskRow(TodoTask task)
+    // Controls capture their task in click handlers. Key by object, not ID: a restored
+    // workspace may contain the same IDs but must never reuse the old handlers.
+    private readonly record struct RowStyle(DateTime Day, string Family, double Size, bool Bold, bool Italic, bool Dark);
+    private readonly record struct RowState(RowStyle Style, string Title, string Project, string Category,
+        DateTime? Due, TodoStatus Status, TodoPriority Priority, int Progress, int Current, int Total,
+        string? NextStep, int Tracked, bool Planned, bool NeedsTriage, bool Highlighted, bool Focused, bool Running);
+    private Dictionary<TodoTask, (RowState State, Border Row)> _taskRows = [];
+    private TextBlock? _completedHeader;
+
+    private void RenderTaskRows(IReadOnlyList<TodoTask> visible, IReadOnlyList<TodoTask> completed, TodoTask? editing)
     {
-        var isFocused = _runtime.FocusedTaskId == task.Id;
-        var isFocusRunning = isFocused && _runtime.IsFocusRunning;
+        var settings = _runtime.State.Settings;
+        var now = DateTime.Now;
+        var style = new RowStyle(now.Date, settings.TaskFontFamily, settings.TaskFontSize, settings.TaskBold,
+            settings.TaskItalic, WidgetThemeCatalog.GetTheme(settings.WidgetTheme).Dark);
+        var rows = new Dictionary<TodoTask, (RowState, Border)>(visible.Count + completed.Count);
+        var desired = new List<UIElement>(visible.Count + completed.Count + 1);
+        void AddRow(TodoTask task)
+        {
+            var focused = _runtime.FocusedTaskId == task.Id;
+            var state = new RowState(style, task.Title, task.Project, task.Category, task.DueDate, task.Status,
+                task.Priority, task.Progress, task.StepCurrent, task.StepTotal, task.NextStep?.Title, task.TrackedSeconds,
+                task.Plan is not null, task.NeedsTriage, settings.Reminders.Highlight && ReminderSchedule.IsDue(task, settings.Reminders, now),
+                focused, focused && _runtime.IsFocusRunning);
+            var row = _taskRows.TryGetValue(task, out var previous) && previous.State == state
+                ? previous.Row : CreateTaskRow(task, state);
+            rows.Add(task, (state, row));
+            desired.Add(row);
+        }
+        foreach (var task in visible)
+        {
+            if (task == editing) desired.Add(_inlineTaskEditor!);
+            else AddRow(task);
+        }
+        if (completed.Count > 0)
+        {
+            if (_completedHeader is null)
+            {
+                _completedHeader = new TextBlock { FontSize = 12, Margin = new Thickness(2, 10, 0, 2) };
+                _completedHeader.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush");
+            }
+            _completedHeader.Text = $"今日已完成 · {completed.Count}";
+            desired.Add(_completedHeader);
+            foreach (var task in completed)
+                if (task != editing) AddRow(task);
+        }
+
+        // Leave correctly positioned controls attached. Even when the list shrinks, keep
+        // the pinned editor attached to preserve keyboard focus, input composition and undo.
+        var children = TaskPanel.Children;
+        var editorMoved = _inlineTaskEditor is not null && children.IndexOf(_inlineTaskEditor) != desired.IndexOf(_inlineTaskEditor);
+        for (var i = children.Count - 1; i >= 0; i--)
+            if (children[i] != _inlineTaskEditor && (editorMoved || i >= desired.Count || children[i] != desired[i]))
+                children.RemoveAt(i);
+        for (var i = 0; i < desired.Count; i++)
+            if (i >= children.Count || children[i] != desired[i]) children.Insert(i, desired[i]);
+        _taskRows = rows;
+    }
+
+    private Border CreateTaskRow(TodoTask task, RowState state)
+    {
+        var isFocused = state.Focused;
+        var isFocusRunning = state.Running;
         var urgent = task.Priority == TodoPriority.Urgent || task.IsOverdue;
         var high = task.Priority == TodoPriority.High || task.IsDueToday;
         var blocked = task.Status == TodoStatus.Blocked;
-        var accent = blocked
-            ? Color.FromRgb(133, 82, 30)
-            : urgent ? Color.FromRgb(177, 49, 65) : high ? Color.FromRgb(126, 88, 24) : Color.FromRgb(29, 105, 112);
-        var settings = _runtime.State.Settings;
-        var typography = (FontSize: TypographySettings.Size(settings.TaskFontSize), FontWeight: settings.TaskBold ? FontWeights.Bold : FontWeights.Normal);
-        var titleSize = typography.FontSize;
+        var accent = (blocked, urgent, high, state.Style.Dark) switch
+        {
+            (true, _, _, true) => Color.FromRgb(248, 187, 126),
+            (true, _, _, false) => Color.FromRgb(133, 82, 30),
+            (_, true, _, true) => Color.FromRgb(255, 161, 175),
+            (_, true, _, false) => Color.FromRgb(177, 49, 65),
+            (_, _, true, true) => Color.FromRgb(248, 201, 114),
+            (_, _, true, false) => Color.FromRgb(126, 88, 24),
+            (_, _, _, true) => Color.FromRgb(114, 210, 208),
+            _ => Color.FromRgb(29, 105, 112)
+        };
+        var family = TypographySettings.Family(state.Style.Family);
+        var weight = state.Style.Bold ? FontWeights.Bold : FontWeights.Normal;
+        var titleSize = TypographySettings.Size(state.Style.Size);
 
         var row = new Border
         {
@@ -35,26 +102,15 @@ public partial class FloatingWidgetWindow
             ToolTip = "点击编辑；右键或拖到日视图时段可安排工作；拖到周/月日期格会修改截止日；↗ 查看详情",
             Tag = task
         };
-        if (task.IsCompleted)
+        row.SetResourceReference(Border.BackgroundProperty, state.Highlighted ? "WidgetDueSurfaceBrush" : "WidgetTaskBrush");
+        row.SetResourceReference(Border.BorderBrushProperty, state.Highlighted ? "WidgetDueBorderBrush" : "WidgetBorderBrush");
+        if (state.Highlighted)
         {
-            row.Opacity = 0.72;
-        }
-        row.SetResourceReference(Border.BackgroundProperty, "WidgetTaskBrush");
-        row.SetResourceReference(Border.BorderBrushProperty, "WidgetBorderBrush");
-        var dueHighlight = settings.Reminders.Highlight && ReminderSchedule.IsDue(task, settings.Reminders, DateTime.Now);
-        var reminderColor = WidgetThemeCatalog.TryNormalizeTextColor(settings.Reminders.HighlightColor, out _, out var customHighlight) ? customHighlight : Color.FromRgb(165, 31, 61);
-        if (dueHighlight)
-        {
-            var wash = WidgetThemeCatalog.GetTheme(_runtime.State.Settings.WidgetTheme).Dark
-                ? Color.FromRgb(68, 32, 40)
-                : Color.FromRgb(255, 232, 236);
-            row.Background = new SolidColorBrush(wash);
-            row.BorderBrush = new SolidColorBrush(reminderColor);
             row.BorderThickness = new Thickness(3, 1, 1, 1);
         }
         else if (isFocused)
         {
-            row.BorderBrush = new SolidColorBrush(isFocusRunning ? Color.FromRgb(42, 157, 143) : Color.FromRgb(186, 134, 42));
+            row.BorderBrush = isFocusRunning ? FocusRunningBrush : FocusPausedBrush;
             row.BorderThickness = new Thickness(3, 1, 1, 1);
         }
 
@@ -114,7 +170,7 @@ public partial class FloatingWidgetWindow
         {
             Content = task.IsCompleted ? "✓" : "○",
             MinHeight = 32,
-            ToolTip = task.NextStep is { } step ? $"完成下一步：{step.Title}" : task.IsCompleted ? "重新打开事项" : "标记为完成（可撤销）",
+            ToolTip = state.NextStep is { } step ? $"完成下一步：{step}" : task.IsCompleted ? "重新打开事项" : "标记为完成（可撤销）",
             FontSize = Math.Max(14, titleSize),
             Foreground = TextOpacityBrush(accent),
             Background = Brushes.Transparent,
@@ -129,21 +185,22 @@ public partial class FloatingWidgetWindow
             if (task.NextStep is { } next) _runtime.SetChecklistDone(task, next, true);
             else _runtime.ToggleTaskCompleted(task, !task.IsCompleted);
         };
+        System.Windows.Automation.AutomationProperties.SetName(complete, $"{complete.ToolTip} · {task.Title}");
         grid.Children.Add(complete);
 
         var body = new StackPanel();
         Grid.SetColumn(body, 1);
         var title = new TextBlock
         {
-            Text = task.NextStep?.Title ?? task.Title,
-            FontFamily = TypographySettings.Family(settings.TaskFontFamily),
+            Text = state.NextStep ?? task.Title,
+            FontFamily = family,
             FontSize = titleSize,
-            FontWeight = typography.FontWeight,
+            FontWeight = state.Highlighted ? FontWeights.Bold : weight,
             TextWrapping = TextWrapping.Wrap,
-            FontStyle = settings.TaskItalic ? FontStyles.Italic : FontStyles.Normal
+            FontStyle = state.Style.Italic ? FontStyles.Italic : FontStyles.Normal
         };
-        title.SetResourceReference(TextBlock.ForegroundProperty, "TaskTextBrush");
-        if (dueHighlight) { title.Foreground = new SolidColorBrush(reminderColor); title.FontWeight = FontWeights.Bold; }
+        title.SetResourceReference(TextBlock.ForegroundProperty, state.Highlighted ? "WidgetDueTextBrush" : "TaskTextBrush");
+        if (task.IsCompleted) title.TextDecorations = TextDecorations.Strikethrough;
         body.Children.Add(title);
 
         var trackedSuffix = isFocused
@@ -155,11 +212,11 @@ public partial class FloatingWidgetWindow
         }
         var context = new TextBlock
         {
-            Text = $"{(task.NextStep is null ? "" : task.Title + "  ·  ")}{TaskContext(task)}  ·  {DueText(task)}{trackedSuffix}{(task.IsCompleted ? "  ·  已完成" : blocked ? "  ·  受阻" : string.Empty)}",
-            FontFamily = TypographySettings.Family(settings.TaskFontFamily),
+            Text = $"{(state.NextStep is null ? "" : task.Title + "  ·  ")}{TaskContext(task)}  ·  {DueText(task)}{trackedSuffix}{(task.IsCompleted ? "  ·  已完成" : blocked ? "  ·  受阻" : string.Empty)}",
+            FontFamily = family,
             FontSize = Math.Max(11, titleSize - 2),
-            FontStyle = settings.TaskItalic ? FontStyles.Italic : FontStyles.Normal,
-            FontWeight = typography.FontWeight,
+            FontStyle = state.Style.Italic ? FontStyles.Italic : FontStyles.Normal,
+            FontWeight = weight,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 3, 0, 0)
         };
@@ -300,7 +357,6 @@ public partial class FloatingWidgetWindow
         if (_editingTaskId == task.Id) return;
         _editingTaskId = task.Id;
         _inlineTaskEditor = null;
-        _taskListRenderSignature = string.Empty;
         Refresh();
     }
 

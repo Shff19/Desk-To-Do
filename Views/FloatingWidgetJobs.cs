@@ -15,18 +15,30 @@ public partial class FloatingWidgetWindow
     private bool _personalOpen;
     private bool _inWindowJobsOpen;
     private bool _idleIntakeOpen;
+    private IReadOnlyList<ExceptionRow> _displayedExceptions = [];
 
     private void RefreshJobSurface()
     {
+        if (CalendarEnabled || string.Equals(_runtime.State.Settings.WorkspaceMode, "personal", StringComparison.OrdinalIgnoreCase))
+        {
+            _displayedExceptions = [];
+            ExceptionList.Children.Clear();
+            InWindowJobList.Children.Clear();
+            IntakeList.Children.Clear();
+            ApplyPersonalSlotVisibility(0, 0, 0);
+            return;
+        }
         var today = DateTime.Today;
         var strip = ExceptionStripCalculator.Build(_runtime.State.Jobs, _runtime.State.Events, _runtime.State.Intake, today);
-        var cleanJobs = ExceptionStripCalculator.ActiveCleanJobs(_runtime.State.Jobs, _runtime.State.Events, today);
+        var cleanJobs = strip.CleanJobs;
 
         ExceptionSummary.Text = strip.Summary;
-        ExceptionList.Children.Clear();
-        foreach (var row in strip.Rows)
+        // Exception rows are immutable and the buttons resolve jobs by ID when invoked.
+        if (!_displayedExceptions.SequenceEqual(strip.Rows))
         {
-            ExceptionList.Children.Add(CreateExceptionRow(row));
+            ExceptionList.Children.Clear();
+            foreach (var row in strip.Rows) ExceptionList.Children.Add(CreateExceptionRow(row));
+            _displayedExceptions = strip.Rows;
         }
 
         InWindowJobList.Children.Clear();
@@ -67,6 +79,7 @@ public partial class FloatingWidgetWindow
             InWindowJobsButton.Visibility = Visibility.Collapsed;
             InWindowJobList.Visibility = Visibility.Collapsed;
             TaskPanel.Visibility = Visibility.Visible;
+            if (_widgetSearch.Length > 0) WidgetSearchPanel.Visibility = Visibility.Visible;
             FilterExpander.Visibility = Visibility.Visible;
             WidgetSummaryCard.Visibility = _runtime.State.Settings.WidgetSummaryVisible ? Visibility.Visible : Visibility.Collapsed;
             return;
@@ -97,6 +110,7 @@ public partial class FloatingWidgetWindow
         }
 
         TaskPanel.Visibility = Visibility.Visible;
+        if (_widgetSearch.Length > 0) WidgetSearchPanel.Visibility = Visibility.Visible;
         if (!CalendarEnabled)
         {
             FilterExpander.Visibility = Visibility.Visible;

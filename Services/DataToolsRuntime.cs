@@ -89,7 +89,8 @@ public sealed partial class AppRuntime
         ClearFocusSession();
         State = imported; _undoStack.Clear(); RegisterQuickCaptureHotkey();
         WidgetWindow?.RestoreQuickDraft();
-        SaveAndRefresh(); RefreshDesktopNotes(); Announce("完整数据已导入，导入前的数据已自动备份。");
+        // The imported workspace is already on disk. A second write would rotate away the prior workspace.
+        RefreshWorkspace(); RefreshDesktopNotes(); Announce("完整数据已导入，导入前的数据已自动备份。");
         if (State.ReminderInbox.Count > 0) PresentReminders();
     }
 

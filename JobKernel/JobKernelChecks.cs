@@ -337,6 +337,22 @@ public static class JobKernelChecks
             "Same-project overlapping windows must surface as collisions.");
         Check(overlapped.Summary == "2 条已偏离窗口或会误点。", "Overlaps are the mis-click case, not a calm line.");
 
+        var archived = JobOf("存档", "project", today, today.AddDays(10));
+        var first = JobOf("甲", "Project", today, today.AddDays(3));
+        var second = JobOf("乙", " PROJECT ", today.AddDays(3), today.AddDays(6));
+        var third = JobOf("丙", "project", today, today.AddDays(6));
+        var grouped = new[] { archived, first, second, third, cleanA };
+        var history = new List<JobEvent> { new() { JobId = archived.Id, Kind = JobEventKind.WaiverRecorded, At = today } };
+        var conflicts = ExceptionStripCalculator.Build(grouped, history, [], today);
+        Check(conflicts.Rows.Select(r => r.JobId).SequenceEqual([first.Id, second.Id, third.Id])
+            && conflicts.Rows[0].Reason.Contains(JobText.Label(second), StringComparison.Ordinal)
+            && conflicts.CleanInWindow == 1, "Collision grouping must trim keys, ignore case and archive, include shared endpoints and respect input order.");
+        history.Add(new JobEvent { JobId = second.Id, Kind = JobEventKind.EvidenceAttached, At = today });
+        history.Add(new JobEvent { JobId = third.Id, Kind = JobEventKind.WaiverRecorded, At = today });
+        var clean = ExceptionStripCalculator.ActiveCleanJobs(grouped, history, today);
+        Check(clean.SequenceEqual([first, cleanA]) && JobLedger.Build(grouped, history, today).Count(r => r.Stage == JobStage.InWindow) == 2,
+            "New landing events must remove collisions immediately and keep the drawer and ledger consistent.");
+
         events.Add(new JobEvent { JobId = delivery.Id, Kind = JobEventKind.EvidenceAttached, At = today, EvidencePath = "proof.zip" });
         var afterEvidence = ExceptionStripCalculator.Build(jobs, events, [], today);
         Check(afterEvidence.Rows.All(row => row.JobId != delivery.Id), "Landed jobs leave the exception strip.");
